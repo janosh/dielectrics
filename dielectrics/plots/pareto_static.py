@@ -266,15 +266,15 @@ synth_color = sns.color_palette("tab10").as_hex()[3]
 df_synth = df_us.query(
     f"{Key.selection_status} == '{SelectionStatus.selected_for_synthesis}'"
 )
-for idx, row in enumerate(df_synth.itertuples()):
+for idx, row in enumerate(df_synth.to_dict("records")):
     fig.add_scatter(
-        x=[row.diel_total_pbe],
-        y=[row.bandgap_us],
+        x=[row[Key.diel_total_pbe]],
+        y=[row[Key.bandgap_us]],
         mode="markers",
         marker=dict(
             size=15, symbol="cross" if idx % 2 == 0 else "x", color=synth_color
         ),
-        name=htmlify(row.formula),
+        name=htmlify(row[Key.formula]),
     )
 
 

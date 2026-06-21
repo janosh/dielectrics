@@ -4,7 +4,7 @@ import os
 import pandas as pd
 from matbench_discovery.data import DataFiles
 from matbench_discovery.data import df_wbm as df_summary
-from mp_api import MPRester
+from mp_api.client import MPRester
 
 from dielectrics import DATA_DIR, Key
 

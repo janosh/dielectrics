@@ -1,6 +1,8 @@
 # %%
 from __future__ import annotations
 
+import contextlib
+
 import pandas as pd
 from pymatgen.core import Composition
 from tqdm import tqdm
@@ -18,9 +20,8 @@ for coll in db.list_collection_names():
 
 print("\n--- DB Stats ---")
 for key, val in db.command("dbstats").items():
-    if isinstance(val, float):
-        val = round(val, 2)
-    print(f"{key}: {val:{',' if isinstance(val, int | float) else ''}}")
+    disp_val = round(val, 2) if isinstance(val, float) else val
+    print(f"{key}: {disp_val:{',' if isinstance(disp_val, int | float) else ''}}")
 
 
 # %% display the number of tasks per 'series' field
@@ -181,10 +182,8 @@ for idx, doc in tqdm(enumerate(fws)):
     )
 
     doc["spec"]["_tasks"][-1]["additional_fields"]["series"] = doc["spec"]["series"]
-    try:
+    with contextlib.suppress(KeyError):
         del doc["spec"]["_tasks"][-1]["additional_fields"]["source"]
-    except KeyError:
-        pass
     updated_ids[idx] = doc["_id"]
     db.fireworks.update_one(
         {"_id": doc["_id"]}, {"$set": {"spec._tasks": doc["spec"]["_tasks"]}}

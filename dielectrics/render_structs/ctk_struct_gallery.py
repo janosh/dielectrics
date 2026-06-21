@@ -28,8 +28,8 @@ df_all[Key.structure] = [
     Structure.from_dict(obj) if isinstance(obj, dict) else obj
     for obj in df_all[Key.structure]
 ]
-for row in df_all.itertuples():
-    row.structure.properties["id"] = getattr(row, str(Key.mat_id))
+for mat_id, struct in zip(df_all[Key.mat_id], df_all[Key.structure], strict=True):
+    struct.properties["id"] = mat_id
 
 if Key.selection_status in df_all:
     df_synth = df_all.query(

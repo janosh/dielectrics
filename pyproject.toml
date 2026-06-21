@@ -1,10 +1,11 @@
 [build-system]
-requires = ["uv_build>=0.11.3"]
+requires = ["uv_build>=0.13.12"]
 build-backend = "uv_build"
 
 [project]
 name = "dielectrics"
 version = "0.1.0"
+requires-python = ">=3.12"
 authors = [{ name = "Janosh Riebesell", email = "janosh.riebesell@gmail.com" }]
 description = "Data-driven search for novel dielectric materials with experimental validation"
 readme = "readme.md"
@@ -21,6 +22,7 @@ dependencies = [
   "atomate",
   "fireworks",
   "matplotlib",
+  "mp-api",
   "plotly",
   "pymatviz",
   "pymongo",
@@ -46,46 +48,39 @@ module-name = "dielectrics"
 module-root = ""
 
 [tool.ruff]
-target-version = "py310"
 output-format = "concise"
 
 [tool.ruff.lint]
 select = ["ALL"]
 ignore = [
-  "ANN401",
-  "C408",    # unnecessary-collection-call
-  "C901",
-  "COM812",  # missing trailing comma
-  "D100",    # Missing docstring in public module
-  "D104",    # Missing docstring in public package
-  "D205",    # 1 blank line required between summary line and description
-  "E731",    # Do not assign a lambda expression, use a def
-  "EM101",
-  "EM102",
-  "ERA001",  # found commented out code
-  "FIX002",
-  "INP001",  # implicit namespace package
-  "ISC001",
-  "PERF203", # try-except-in-loop
-  "PLR0912", # too many branches
-  "PLR0913", # too many arguments
-  "PLR0915", # too many statements
-  "PLR2004", # magic value comparison
-  "PLW2901", # Outer for loop variable overwritten by inner assignment target
-  "PTH",
-  "S101",    # Use of assert detected
-  "S108",
-  "S311",
-  "S607",
-  "SIM105",  # Use contextlib.suppress(FileNotFoundError) instead of try-except-pass
-  "SIM115",  # Use context handler for opening files
-  "T201",    # print found
-  "TD",      # TODOs
-  "TRY003",
+  "ANN401",  # any-type: **kwargs pass-throughs to plotly/pymatgen/mp-api
+  "C408",    # unnecessary-collection-call: dict(key=...) reads better in nested plotly layouts
+  "COM812",  # missing-trailing-comma: conflicts with ruff format
+  "CPY001",  # missing-copyright-notice: license file covers the repo
+  "D100",    # undocumented-public-module: notebook-style scripts start with a # %% cell
+  "D205",    # missing-blank-line-after-summary: many docstrings have 2-line summaries
+  "EM",      # flake8-errmsg: research scripts raise with inline messages
+  "ERA001",  # commented-out-code: alternative settings kept for toggling between runs
+  "FIX002",  # line-contains-todo: open research TODOs
+  "INP001",  # implicit-namespace-package: script dirs aren't packages
+  "PLR2004", # magic-value-comparison: physical thresholds read clearer inline
+  "PTH",     # flake8-use-pathlib: prefer os.path
+  "S101",    # assert: data sanity checks in analysis scripts
+  "T201",    # print: scripts report progress and results on stdout
+  "TD",      # flake8-todos: same as FIX002
+  "TRY003",  # raise-vanilla-args: same as EM
 ]
 pydocstyle.convention = "google"
 isort.lines-after-imports = 2
 isort.split-on-trailing-comma = false
+
+[tool.ruff.lint.per-file-ignores]
+"dielectrics/db/*" = [
+  "C901",    # complex-structure: task-doc parsers handle many optional fields in one pass
+  "PLR0912", # too-many-branches: same as C901
+  "PLR0913", # too-many-arguments: query helpers expose MongoDB filters as kwargs
+  "PLR0915", # too-many-statements: same as C901
+]
 
 [tool.typos.files]
 extend-exclude = ["*.csv", "*.html"]
@@ -104,11 +99,79 @@ Comput = "Comput"
 Hight = "Hight"
 Skelton = "Skelton"
 Wirth = "Wirth"
-typ = "typ"
 atomate = "atomate"
 
-[tool.ty.rules]
-unresolved-import = "ignore"
+[tool.ty.analysis]
+# optional extras and one-off script deps the ty hook doesn't install
+allowed-unresolved-imports = [
+  "adjustText.**",
+  "alignn.**",
+  "crystal_toolkit.**",
+  "dash.**",
+  "jarvis.**",
+  "matbench_discovery.**",
+  "matminer.**",
+  "robocrys.**",
+]
 
 [dependency-groups]
-dev = ["prek>=0.3.10", "ty>=0.0.32"]
+dev = ["prek>=0.6.0", "ty>=1.0.0"]
+
+[tool.prek]
+default_stages = ["pre-commit"]
+default_install_hook_types = ["pre-commit", "commit-msg"]
+
+[[tool.prek.repos]]
+repo = "https://github.com/astral-sh/ruff-pre-commit"
+rev = "v0.17.6"
+hooks = [
+  { id = "ruff-check", args = ["--fix"] },
+  { id = "ruff-format" },
+]
+
+[[tool.prek.repos]]
+repo = "https://github.com/astral-sh/ty-pre-commit"
+rev = "v1.0.0"
+hooks = [
+  # --isolated: don't create/update uv.lock or the local .venv. Override a global
+  # UV_FROZEN=1 (needs a uv.lock) and UV_NO_SYNC=1 (skips installing the deps ty resolves)
+  { id = "ty", args = ["--isolated"], env = { UV_FROZEN = "0", UV_NO_SYNC = "0" } },
+]
+
+[[tool.prek.repos]]
+repo = "https://github.com/janosh/format-ipy-cells"
+rev = "v0.1.11"
+hooks = [
+  { id = "format-ipy-cells" },
+]
+
+[[tool.prek.repos]]
+repo = "builtin"
+hooks = [
+  { id = "check-case-conflict" },
+  { id = "check-symlinks" },
+  { id = "check-yaml" },
+  { id = "end-of-file-fixer" },
+  { id = "mixed-line-ending" },
+  { id = "trailing-whitespace" },
+  { id = "check-added-large-files", args = ["--maxkb=1000"] },
+  { id = "destroyed-symlinks" },
+  { id = "check-vcs-permalinks" },
+]
+
+[[tool.prek.repos]]
+repo = "https://github.com/crate-ci/typos"
+rev = "v1.53.0"
+hooks = [
+  { id = "typos", stages = ["pre-commit", "commit-msg"] },
+]
+
+[[tool.prek.repos]]
+repo = "https://github.com/igorshubovych/markdownlint-cli"
+rev = "v0.50.1"
+hooks = [
+  # MD013: line too long
+  # MD033: no inline HTML
+  # MD041: first line in a file should be a top-level heading
+  { id = "markdownlint", args = ["--disable", "MD013", "MD033", "MD041", "--"] },
+]

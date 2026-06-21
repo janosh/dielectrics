@@ -180,7 +180,7 @@ def scatter(
     df_in = df_in.dropna(thresh=int(0.1 * len(df_in)), axis=1)
     df_in = df_in.fillna("n/a")  # fill remaining NaNs to avoid %{customdata[idx]}
 
-    hover_keys: list[str] = sorted({*hover_data_keys.values()} & set(df_in))  # ty: ignore[invalid-assignment]
+    hover_keys: list[str] = sorted({*hover_data_keys.values()} & set(df_in))
     # hover_keys = sorted(hover_keys, key=list(pretty_col_names.values()).index)
     hover_data: dict[str, bool] = dict.fromkeys(hover_keys, True)
     # don't show text value in hover tooltip
@@ -500,21 +500,24 @@ fig.layout.updatemenus = [
 
 # draw ellipses indicating regions of desirable material properties for widely used
 # electronic devices
-for xs, ys, clr, txt in [
-    [(230, 430), (1.5, 3.5), "rgba(0, 0, 255, 0.6)", "RAM"],
-    [(120, 320), (2.8, 4.8), "rgba(0, 255, 0, 0.6)", "CPU"],
-    [(70, 250), (4.5, 6.5), "rgba(255, 0, 0, 0.6)", "Flash storage"],
-]:
+for (x0, x1), (y0, y1), clr, txt in (
+    ((230, 430), (1.5, 3.5), "rgba(0, 0, 255, 0.6)", "RAM"),
+    ((120, 320), (2.8, 4.8), "rgba(0, 255, 0, 0.6)", "CPU"),
+    ((70, 250), (4.5, 6.5), "rgba(255, 0, 0, 0.6)", "Flash storage"),
+):
     fig.add_shape(
         type="circle",
-        **dict(x0=xs[0], x1=xs[1], y0=ys[0], y1=ys[1]),
+        x0=x0,
+        x1=x1,
+        y0=y0,
+        y1=y1,
         line=dict(width=2, dash="dot", color=clr),
     )
     fig.add_annotation(
         text=f"<b>{txt}</b>",
         font=dict(color=clr, size=15),
-        x=sum(xs) / 2,
-        y=sum(ys) / 2,
+        x=(x0 + x1) / 2,
+        y=(y0 + y1) / 2,
         showarrow=False,
     )
 
@@ -558,7 +561,7 @@ span = html.Span(id="status", style={"color": "green"})
 
 status_dd = dcc.Dropdown(
     id="status-dropdown",
-    options=[dict(label=stat, value=stat) for stat in SelectionStatus],  # ty: ignore[not-iterable]
+    options=[dict(label=stat, value=stat) for stat in SelectionStatus],
     style=dict(display="inline-block", width="15em", lineHeight="0em"),
     placeholder="Selection status",
 )
@@ -654,7 +657,7 @@ def update_notes(
     try:
         payload = {"notes": notes}
         if status_value:
-            payload[Key.selection_status] = status_value  # ty: ignore[invalid-assignment]
+            payload[Key.selection_status] = status_value
         db.tasks.update_one({"_id": mongo_id}, {"$set": payload})
     except ValueError as err:
         print(f"{err=}")

@@ -70,8 +70,10 @@ else:
 
 # %%
 mp_entries = [
-    PDEntry(row.composition, energy=row.energy, name=row.Index)
-    for row in df_mp.itertuples()
+    PDEntry(comp, energy=energy, name=mat_id)
+    for mat_id, comp, energy in zip(
+        df_mp.index, df_mp.composition, df_mp.energy, strict=True
+    )
 ]
 
 

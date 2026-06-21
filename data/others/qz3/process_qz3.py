@@ -88,8 +88,10 @@ with gzip.open(ppd_path, mode="rb") as pkl_file:
 
 
 compositions = df_qz3[Key.formula].map(Composition)
-df_qz3["e_hull"] = [ppd_mp_wbm.try_get_e_hull(c) for c in tqdm(compositions)]
-df_qz3["e_ref"] = [ppd_mp_wbm.try_get_e_ref(c) for c in tqdm(compositions)]
+df_qz3["e_hull"] = [ppd_mp_wbm.get_hull_energy_per_atom(c) for c in tqdm(compositions)]
+df_qz3["e_ref"] = [
+    ppd_mp_wbm.get_reference_energy_per_atom(c) for c in tqdm(compositions)
+]
 
 # the hull energy is relative to the reference energies for single element systems
 # e.g. for Fe2O3 the e_hull is relative to e_ref = 2 * e_Fe + 3 * e_O?

@@ -2,7 +2,7 @@
 import pandas as pd
 import plotly.express as px
 import pymatviz as pmv
-from mp_api import MPRester
+from mp_api.client import MPRester
 
 from dielectrics import Key, today
 from dielectrics.db.fetch_data import df_diel_from_task_coll
@@ -134,15 +134,17 @@ ax2.set(xlabel=r"MP $\epsilon_\mathrm{tot}$", ylabel=r"our $\epsilon_\mathrm{tot
 for ax in (ax1, ax2):
     ax.axline([2, 2], [3, 3], color="black", linestyle="dashed", alpha=0.5, zorder=0)
 
-for row in df_mp.itertuples():
-    mp_id = getattr(row, str(Key.mat_id))
+for row in df_mp.to_dict("records"):
+    mp_id = row[Key.mat_id]
     ax1.annotate(
         mp_id,
-        (row.diel_electronic_mp, row.diel_elec_pbe),
+        (row["diel_electronic_mp"], row[Key.diel_elec_pbe]),
         ha="center",
         va="top",
     )
-    ax2.annotate(mp_id, (row.diel_total_mp, row.diel_total_pbe), ha="center", va="top")
+    ax2.annotate(
+        mp_id, (row[Key.diel_total_mp], row[Key.diel_total_pbe]), ha="center", va="top"
+    )
 
 
 # plt.savefig(f"{PAPER_FIGS}/us-vs-mp-total-diel.png")

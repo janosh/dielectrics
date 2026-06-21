@@ -49,7 +49,7 @@ def load_icsd_trans_mat() -> NDArray[np.float32]:
     if not os.path.isfile(pkl_path):
         os.makedirs(os.path.dirname(pkl_path), exist_ok=True)
         print(f"Downloading ICSD element count matrix to {pkl_path}...")
-        urllib.request.urlretrieve(ICSD_MATRIX_URL, pkl_path)  # noqa: S310
+        urllib.request.urlretrieve(ICSD_MATRIX_URL, pkl_path)
 
     with open(pkl_path, mode="rb") as icsd_data:
         trans_mats = pickle.load(icsd_data)  # noqa: S301
@@ -61,7 +61,7 @@ def load_icsd_trans_mat() -> NDArray[np.float32]:
     trans_mat = trans_mat[:, mp_atom_nums - 1]
 
     # normalize rows (and cols since symmetric) so substitution probabilities sum to 1
-    return trans_mat / trans_mat.sum(axis=1, keepdims=1)
+    return trans_mat / trans_mat.sum(axis=1, keepdims=True)
 
 
 remove_digits = str.maketrans("", "", digits)
@@ -80,7 +80,7 @@ def aflow_wren_to_comp(aflow_wren_label: str) -> Composition:
 
 def replace_similar_elem(
     transition_matrix: NDArray[np.float32],
-    atomic_nums: Sequence[int],
+    atomic_nums: Sequence[int] | NDArray[np.integer],
     elem_list: Sequence[str],
     rng: np.random.Generator | None = None,
 ) -> tuple[str, str]:

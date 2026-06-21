@@ -115,9 +115,9 @@ def diel_tensor_to_const(csv: str) -> float:
 
 
 # %%
-pmv.ptable_heatmap_plotly(
+pmv.ptable_heatmap(
     df_exp[Key.formula],
-    color_bar=dict(title="Element count"),
+    colorbar=dict(title="Element count"),
     count_mode=pmv.enums.ElemCountMode.occurrence,
     fmt=".0f",
 )
@@ -287,9 +287,12 @@ df_exp[[*info_cols, *color_cols]].round(4).to_csv(
 
 vmin, vmax = df_exp[list(color_cols)].min(), df_exp[list(color_cols)].max()
 
-# split dataframes into two tables for and write each to a separate PDF
-for _idx, sub_df in enumerate(np.array_split(df_exp.reset_index(drop=True), 2), 1):
-    sub_df.index += 1  # start index at 1, must come after reset_index
+# split dataframe into two tables and write each to a separate PDF
+# (np.array_split returns plain arrays for DataFrames with numpy 2.5 + pandas 3)
+df_exp_numbered = df_exp.reset_index(drop=True)
+df_exp_numbered.index += 1  # start index at 1
+n_first = -(-len(df_exp_numbered) // 2)  # ceil(n/2) like np.array_split
+for sub_df in (df_exp_numbered.iloc[:n_first], df_exp_numbered.iloc[n_first:]):
     styler = (
         sub_df[[*info_cols, *color_cols]]
         .rename(columns=color_cols | info_cols)
