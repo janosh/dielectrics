@@ -5,7 +5,7 @@ import pandas as pd
 import pymatviz as pmv
 from sklearn.metrics import r2_score
 
-from dielectrics import DATA_DIR, PAPER_FIGS, Key
+from dielectrics import DATA_DIR, PAPER_FIGS, Key, data_file
 from dielectrics.db.fetch_data import df_diel_from_task_coll
 
 
@@ -49,11 +49,11 @@ train_plus_screen_index = df_diel_screen.index.append(df_diel_train.index)
 
 # %%
 df_wren = pd.read_csv(
-    f"{DATA_DIR}/wren/enrich/wren-diel-{expt}-total.csv", index_col=Key.mat_id
+    data_file(f"wren/enrich/wren-diel-{expt}-total.csv.gz"), index_col=Key.mat_id
 )
 df_wren.columns = df_wren.columns.str.replace("_pred_n0", "_wren")
 df_cgcnn = pd.read_csv(
-    f"{DATA_DIR}/cgcnn/cgcnn-refract-{expt}.csv", index_col=Key.mat_id
+    data_file(f"cgcnn/cgcnn-refract-{expt}.csv.gz"), index_col=Key.mat_id
 )
 
 df_ml = df_wren[df_wren.index.isin(train_plus_screen_index)]
@@ -454,7 +454,9 @@ plt.savefig(f"{PAPER_FIGS}/quiver-cgcnn.pdf")
 df_vasp = df_vasp.sort_values(by=Key.bandgap_us)
 
 df_wren_bandgap = pd.read_csv(
-    f"{DATA_DIR}/wren/screen/wren-bandgap-mp+wbm-ensemble-screen-mp-top1k-fom-elemsub.csv",
+    data_file(
+        "wren/screen/wren-bandgap-mp+wbm-ensemble-screen-mp-top1k-fom-elemsub.csv.gz"
+    ),
     index_col=Key.mat_id,
 )
 

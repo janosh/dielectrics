@@ -9,7 +9,7 @@ from pymatgen.io.jarvis import JarvisAtomsAdaptor
 from sklearn.metrics import r2_score
 from tqdm import tqdm
 
-from dielectrics import DATA_DIR, PAPER_FIGS, Key, today
+from dielectrics import DATA_DIR, PAPER_FIGS, Key, data_file, today
 from dielectrics.db import db
 from dielectrics.plots import px
 
@@ -30,7 +30,7 @@ df_wbm_step1["jarvis_atoms"] = df_wbm_step1.computed_structure_entry.map(
 
 # %%
 df_wren_bandgaps = pd.read_csv(
-    f"{DATA_DIR}/wren/bandgap/wren-bandgap-mp+wbm-ensemble.csv"
+    data_file("wren/bandgap/wren-bandgap-mp+wbm-ensemble.csv.gz")
 ).set_index(Key.mat_id)
 
 df_wren_bandgaps[Key.bandgap_wren] = df_wren_bandgaps.filter(like="pred_n").mean(axis=1)

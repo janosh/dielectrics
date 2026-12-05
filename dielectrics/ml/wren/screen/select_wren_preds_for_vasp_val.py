@@ -5,16 +5,20 @@ from matbench_discovery.data import DataFiles
 from matbench_discovery.data import df_wbm as df_summary
 from mp_api.client import MPRester
 
-from dielectrics import DATA_DIR, Key
+from dielectrics import DATA_DIR, Key, data_file
 from dielectrics.plots import plt  # side-effect import sets plotly template and plt.rc
 
 
 # %%
 df_elec = pd.read_csv(
-    f"{DATA_DIR}/wren/screen/wren-screen-mp+wbm-diel-elec-ensemble-robust-trained-on-all-mp.csv"
+    data_file(
+        "wren/screen/wren-screen-mp+wbm-diel-elec-ensemble-robust-trained-on-all-mp.csv.gz"
+    )
 ).set_index(Key.mat_id)
 df_ionic = pd.read_csv(
-    f"{DATA_DIR}/wren/screen/wren-screen-mp+wbm-diel-ionic-ensemble-robust-trained-on-all-mp.csv"
+    data_file(
+        "wren/screen/wren-screen-mp+wbm-diel-ionic-ensemble-robust-trained-on-all-mp.csv.gz"
+    )
 ).set_index(Key.mat_id)
 
 
@@ -142,10 +146,14 @@ df_top_1k.to_json(
 # Wren predictions from non-robust ionic and electronic ensembles with std adjusted FoM
 # FoM = (diel_total_wren - diel_total_wren_std) * bandgap_pbe
 df_elec = pd.read_csv(
-    f"{DATA_DIR}/wren/screen/wren-mp+wbm-for-screen-diel-elec-ensemble-trained-on-all-mp.csv"
+    data_file(
+        "wren/screen/wren-mp+wbm-for-screen-diel-elec-ensemble-trained-on-all-mp.csv.gz"
+    )
 ).set_index(Key.mat_id)
 df_ionic = pd.read_csv(
-    f"{DATA_DIR}/wren/screen/wren-mp+wbm-for-screen-diel-ionic-ensemble-trained-on-all-mp.csv"
+    data_file(
+        "wren/screen/wren-mp+wbm-for-screen-diel-ionic-ensemble-trained-on-all-mp.csv.gz"
+    )
 ).set_index(Key.mat_id)
 
 df_mp_wbm_screen = pd.read_json(f"{DATA_DIR}/wbm/mp+wbm-for-screen.json.gz").set_index(

@@ -12,7 +12,7 @@ from pymatgen.entries.compatibility import MaterialsProject2020Compatibility
 from pymatgen.entries.computed_entries import ComputedEntry
 from tqdm import tqdm
 
-from dielectrics import DATA_DIR, PKG_DIR, Key
+from dielectrics import PKG_DIR, Key, data_file
 from dielectrics.db import db
 from dielectrics.plots import plt  # side-effect import sets plotly template and plt.rc
 
@@ -30,8 +30,8 @@ with gzip.open(ppd_path, mode="rb") as file:
 
 # %%
 wren_fom_csv_path = (
-    f"{DATA_DIR}/wren/screen/wren-e_form-ens-rhys-screen-mp-top1k-fom-elemsub.csv"
-    # f"{DATA_DIR}/wren/screen/wren-elemsub-mp+wbm.csv"
+    data_file("wren/screen/wren-e_form-ens-rhys-screen-mp-top1k-fom-elemsub.csv.gz")
+    # data_file("wren/screen/wren-elemsub-mp+wbm.csv.gz")
 )
 df_wren = pd.read_csv(wren_fom_csv_path, na_filter=False).set_index(
     Key.mat_id, drop=False

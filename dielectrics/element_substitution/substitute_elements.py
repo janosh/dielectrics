@@ -1,11 +1,10 @@
 # %%
 import pandas as pd
 import pymatviz as pmv
-from mp_api.client import MPRester
 from pymatgen.core import Composition
 from tqdm import tqdm
 
-from dielectrics import DATA_DIR, Key
+from dielectrics import DATA_DIR, Key, data_file
 from dielectrics.db.fetch_data import df_diel_from_task_coll
 from dielectrics.element_substitution import (
     load_icsd_trans_mat,
@@ -106,21 +105,7 @@ noble_gases = df_clean.composition.map(lambda comp: any(el.is_noble_gas for el i
 print(f"removing nobel gases: {len(df_clean):,} -> {sum(~noble_gases):,}")
 df_clean = df_clean[~noble_gases]
 
-all_mp_formulas_csv = f"{DATA_DIR}/mp-exploration/all-mp-formulas.csv"
-try:
-    df_all_mp_formulas = pd.read_csv(all_mp_formulas_csv)
-except FileNotFoundError:
-    # if CSV doesn't exist, re-download all MP formulas
-    with MPRester() as mpr:
-        docs = mpr.materials.summary.search(fields=["material_id", "formula_pretty"])
-
-    df_all_mp_formulas = pd.DataFrame(
-        [
-            {Key.mat_id: str(doc.material_id), Key.formula: doc.formula_pretty}
-            for doc in docs
-        ]
-    ).set_index(Key.mat_id)
-    df_all_mp_formulas.round(4).to_csv(all_mp_formulas_csv)
+df_all_mp_formulas = pd.read_csv(data_file("mp-exploration/all-mp-formulas.csv.gz"))
 
 # We may want to keep only keep new compositions when substituting on a thoroughly
 # curated database like Materials Project since the formula already present is likely
@@ -154,5 +139,5 @@ fig.show()
 
 # %%
 # df_clean[[Key.mat_id, "orig_formula", Key.wyckoff, Key.formula]].round(4).to_csv(
-#     f"{DATA_DIR}/wren/screen/mp-top-fom-elemsub-for-wren-screening.csv"
+#     data_file("wren/screen/mp-top-fom-elemsub-for-wren-screening.csv.gz")
 # )

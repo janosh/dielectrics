@@ -15,13 +15,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repo
-        uses: actions/checkout@v7
-
-      - name: Copy file to artifact folder
+      # pareto_plotly_dash.py writes the page, which is published as a release asset
+      - name: Download Pareto plot page
         run: |
           mkdir -p artifacts
-          cp dielectrics/plots/pareto-plotly.html artifacts/index.html
+          curl -fsSL -o artifacts/index.html \
+            https://github.com/janosh/dielectrics/releases/download/v0.1.0/pareto-plotly.html
 
       - name: Upload build artifact
         uses: actions/upload-pages-artifact@v5

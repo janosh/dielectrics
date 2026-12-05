@@ -3,13 +3,13 @@ import numpy as np
 import pandas as pd
 import pymatviz as pmv
 
-from dielectrics import DATA_DIR, Key
+from dielectrics import Key, data_file
 from dielectrics.plots import plt  # side-effect import sets plotly template and plt.rc
 
 
 # %%
 df_ens = pd.read_csv(
-    f"{DATA_DIR}/wren/bandgap/wren-bandgap-mp+wbm-ensemble.csv"
+    data_file("wren/bandgap/wren-bandgap-mp+wbm-ensemble.csv.gz")
 ).set_index([Key.mat_id, Key.formula])
 
 df_ens[Key.bandgap_wren] = df_ens.filter(like="pred_n").mean(axis=1)
@@ -18,7 +18,7 @@ df_ens["bandgap_std"] = df_ens.filter(like="pred_n").std(axis=1)
 
 # %%
 df_ens_rob = pd.read_csv(
-    f"{DATA_DIR}/wren/bandgap/wren-bandgap-mp+wbm-ensemble-robust.csv"
+    data_file("wren/bandgap/wren-bandgap-mp+wbm-ensemble-robust.csv.gz")
 ).set_index([Key.mat_id, Key.formula])
 
 df_ens_rob[Key.bandgap_wren] = df_ens_rob.filter(like="pred_n").mean(axis=1)
@@ -61,13 +61,13 @@ print(
 
 
 # %%
-df_gt0 = pd.read_csv(f"{DATA_DIR}/wren/bandgap/wren-bandgap>0-mp+wbm.csv").set_index(
+df_gt0 = pd.read_csv(data_file("wren/bandgap/wren-bandgap>0-mp+wbm.csv.gz")).set_index(
     [Key.mat_id, Key.formula]
 )
 df_gt0_rob = pd.read_csv(
-    f"{DATA_DIR}/wren/bandgap/wren-bandgap>0-mp+wbm-robust.csv"
+    data_file("wren/bandgap/wren-bandgap>0-mp+wbm-robust.csv.gz")
 ).set_index([Key.mat_id, Key.formula])
-df_l2 = pd.read_csv(f"{DATA_DIR}/wren/bandgap/wren-bandgap-mp+wbm-L2.csv").set_index(
+df_l2 = pd.read_csv(data_file("wren/bandgap/wren-bandgap-mp+wbm-L2.csv.gz")).set_index(
     [Key.mat_id, Key.formula]
 )
 
@@ -77,7 +77,7 @@ df_ens_rob_nonmet = df_ens_rob[df_ens_rob[Key.bandgap_wren] > 0]
 
 # %%
 df_clf = pd.read_csv(
-    f"{DATA_DIR}/wren/bandgap/wren-metal-clf-ens=5-mp+wbm.csv"
+    data_file("wren/bandgap/wren-metal-clf-ens=5-mp+wbm.csv.gz")
 ).set_index([Key.mat_id, Key.formula])
 
 

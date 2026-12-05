@@ -10,7 +10,7 @@ from pymatgen.core import Composition
 from pymatgen.io.vasp import Kpoints
 from tqdm import tqdm
 
-from dielectrics import DATA_DIR, PAPER_FIGS, Key
+from dielectrics import DATA_DIR, PAPER_FIGS, Key, data_file
 from dielectrics.plots import plt  # side-effect import sets plotly template and plt.rc
 
 
@@ -76,9 +76,9 @@ df_input[kpoint_cols] = pd.json_normalize(df_input.kpoints.map(lambda x: x.as_di
 
 
 # %%
-# df_input.round(4).to_csv(f"{DATA_DIR}/mp-exploration/mp-diel-vasp-input.csv")
+# df_input.round(4).to_csv(data_file("mp-exploration/mp-diel-vasp-input.csv.gz"))
 
-df_input = pd.read_csv(f"{DATA_DIR}/mp-exploration/mp-diel-vasp-input.csv").set_index(
+df_input = pd.read_csv(data_file("mp-exploration/mp-diel-vasp-input.csv.gz")).set_index(
     Key.mat_id
 )
 

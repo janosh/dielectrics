@@ -3,9 +3,7 @@ alternative would be to swap individual Wyckoff positions but this may lead to
 higher-order chemical compositions that are more challenging to validate.
 """
 
-import os
 import pickle
-import urllib.request
 from collections.abc import Sequence
 from string import digits
 from typing import Any
@@ -16,13 +14,7 @@ import pymatviz as pmv
 from numpy.typing import NDArray
 from pymatgen.core import Composition, Structure
 
-from dielectrics import DATA_DIR, Key
-
-
-ICSD_MATRIX_URL = (
-    "https://github.com/janosh/dielectrics/releases/download/v0.1.0/"
-    "rhys-icsd-elem-count-matrix.pkl"
-)
+from dielectrics import Key, data_file
 
 
 # atomic numbers of the 88 elements present in materials project (1 - 83 plus 89 - 94)
@@ -45,12 +37,7 @@ def load_icsd_trans_mat() -> NDArray[np.float32]:
         np.ndarray: ICSD element substitution matrix
     """
     # get icsd count matrices, loads a dict mapping spacegroup numbers to submatrices
-    pkl_path = f"{DATA_DIR}/element-substitution/rhys-icsd-elem-count-matrix.pkl"
-    if not os.path.isfile(pkl_path):
-        os.makedirs(os.path.dirname(pkl_path), exist_ok=True)
-        print(f"Downloading ICSD element count matrix to {pkl_path}...")
-        urllib.request.urlretrieve(ICSD_MATRIX_URL, pkl_path)
-
+    pkl_path = data_file("element-substitution/rhys-icsd-elem-count-matrix.pkl")
     with open(pkl_path, mode="rb") as icsd_data:
         trans_mats = pickle.load(icsd_data)  # noqa: S301
 

@@ -5,25 +5,31 @@ import pymatviz as pmv
 from matplotlib.transforms import blended_transform_factory
 from pymatgen.core import Composition
 
-from dielectrics import DATA_DIR, Key
+from dielectrics import DATA_DIR, Key, data_file
 from dielectrics.element_substitution import df_struct_apply_elem_substitution
 
 
 # %%
 df_ene = pd.read_csv(
-    f"{DATA_DIR}/wren/screen/wren-e_form-ens-rhys-screen-mp-top1k-fom-elemsub.csv"
+    data_file("wren/screen/wren-e_form-ens-rhys-screen-mp-top1k-fom-elemsub.csv.gz")
 ).set_index(Key.mat_id)
 
 df_elec = pd.read_csv(
-    f"{DATA_DIR}/wren/screen/wren-diel-elec-ens-trained-on-all-mp-screen-mp-top1k-fom-elemsub.csv"
+    data_file(
+        "wren/screen/wren-diel-elec-ens-trained-on-all-mp-screen-mp-top1k-fom-elemsub.csv.gz"
+    )
 ).set_index(Key.mat_id)
 
 df_ionic = pd.read_csv(
-    f"{DATA_DIR}/wren/screen/wren-diel-ionic-ens-trained-on-all-mp-screen-mp-top1k-fom-elemsub.csv"
+    data_file(
+        "wren/screen/wren-diel-ionic-ens-trained-on-all-mp-screen-mp-top1k-fom-elemsub.csv.gz"
+    )
 ).set_index(Key.mat_id)
 
 df_bandgap = pd.read_csv(
-    f"{DATA_DIR}/wren/screen/wren-bandgap-mp+wbm-ensemble-screen-mp-top1k-fom-elemsub.csv"
+    data_file(
+        "wren/screen/wren-bandgap-mp+wbm-ensemble-screen-mp-top1k-fom-elemsub.csv.gz"
+    )
 ).set_index(Key.mat_id)
 
 
@@ -63,7 +69,7 @@ df_wren["fom_wren_rank"] = df_wren[Key.fom_wren].rank(ascending=False).astype(in
 
 
 # df_wren.round(4).to_csv(
-#     f"{DATA_DIR}/wren/screen/wren-ens-screen-mp-top1k-fom-elemsub.csv"
+#     data_file("wren/screen/wren-ens-screen-mp-top1k-fom-elemsub.csv.gz")
 # )
 
 # new col intentionally not saved to CSV
@@ -113,7 +119,7 @@ df_wren["fom_wren_std_adj_rank"] = (
 
 # %%
 df_all_mp_formulas = pd.read_csv(
-    f"{DATA_DIR}/mp-exploration/all-mp-formulas.csv"
+    data_file("mp-exploration/all-mp-formulas.csv.gz")
 ).set_index(Key.mat_id)
 
 

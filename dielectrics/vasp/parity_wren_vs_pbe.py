@@ -6,7 +6,7 @@ import pandas as pd
 import pymatviz as pmv
 import seaborn as sns
 
-from dielectrics import DATA_DIR, PAPER_FIGS, Key
+from dielectrics import PAPER_FIGS, Key, data_file
 from dielectrics.db.fetch_data import df_diel_from_task_coll
 
 
@@ -41,7 +41,7 @@ for wren_csv_path, col, std_col in (
     (bandgap_wren_path, Key.bandgap_wren, bandgap_wren_std_col),
 ):
     df_wren = pd.read_csv(
-        f"{DATA_DIR}/wren/screen/{wren_csv_path}-screen-mp-top1k-fom-elemsub.csv"
+        data_file(f"wren/screen/{wren_csv_path}-screen-mp-top1k-fom-elemsub.csv.gz")
     ).set_index(Key.mat_id)
     wren_cols = list(df_wren.filter(regex=rf"{str(col).replace('_wren', '')}_pred_n\d"))
     assert len(wren_cols) == 10

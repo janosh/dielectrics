@@ -3,7 +3,6 @@ import gzip
 import json
 import os
 import re
-import urllib.request
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal, cast
@@ -14,30 +13,17 @@ from numpy.linalg import LinAlgError
 from numpy.typing import NDArray
 from pymatgen.core import Structure
 
-from dielectrics import DATA_DIR, ROOT, Key
-
-
-# published static-dielectric task documents (GitHub release asset), the data source for
-# all analysis. Live MongoDB is no longer required to reproduce results. The asset is a
-# trimmed JSON export of the task collection from the v0.1.0 release mongodump.
-TASKS_URL = (
-    "https://github.com/janosh/dielectrics/releases/download/v0.1.0/"
-    "dielectrics-tasks.json.gz"
-)
+from dielectrics import DATA_DIR, ROOT, Key, data_file
 
 
 def load_task_docs() -> list[dict[str, Any]]:
-    """Load the published static-dielectric task documents, downloading them if absent.
+    """Load the published static-dielectric task documents (a trimmed JSON export of
+    the task collection from the v0.1.0 release mongodump), downloading them if absent.
 
     Returns:
         list[dict[str, Any]]: One trimmed task document per static dielectric calc.
     """
-    local_path = f"{DATA_DIR}/dielectrics-tasks.json.gz"
-    if not os.path.isfile(local_path):
-        os.makedirs(DATA_DIR, exist_ok=True)
-        print(f"Downloading task data to {local_path} from {TASKS_URL}")
-        urllib.request.urlretrieve(TASKS_URL, local_path)
-    with gzip.open(local_path, mode="rt", encoding="utf-8") as file:
+    with gzip.open(data_file("dielectrics-tasks.json.gz"), mode="rt") as file:
         return json.load(file)
 
 

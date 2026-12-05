@@ -28,6 +28,7 @@ calcs
 dielectrics/plots/atat_bin
 
 # downloaded from urls
+dielectrics/plots/pareto-plotly.html
 data/others/qz3/dielectrics.json
 dielectrics/render_structs/mp/*.cif
 paper/figs/

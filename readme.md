@@ -1,9 +1,9 @@
-# ML-Guided of High-Performance Dielectric Materials
+# ML-Guided Discovery of High-Performance Dielectric Materials
 
 [![Cell Reports Physical Science](https://img.shields.io/badge/Cell%20Reports-Physical%20Science-blue?logo=elsevier&logoColor=white)](https://doi.org/10.1016/j.xcrp.2024.102241)
 [![arXiv](https://img.shields.io/badge/arXiv-2401.05848-red?logo=arxiv&logoColor=white)](https://arxiv.org/abs/2401.05848)
 [![Zenodo](https://img.shields.io/badge/DOI-10.5281/zenodo.10456384-darkblue?logo=Zenodo&logoColor=white)](https://zenodo.org/records/10456384)
-[![Requires Python 3.10+](https://img.shields.io/badge/Python-3.10+-yellow.svg?logo=python&logoColor=white)](https://python.org/downloads)
+[![Requires Python 3.12+](https://img.shields.io/badge/Python-3.12+-yellow.svg?logo=python&logoColor=white)](https://python.org/downloads)
 ![GitHub repo size](https://img.shields.io/github/repo-size/janosh/dielectrics?color=darkblue&label=Repo%20Size&logo=github&logoColor=white)
 [![Pareto Plot](https://img.shields.io/badge/Plotly-Pareto%20Front-purple?logo=Plotly&logoColor=white)](https://janosh.github.io/dielectrics)
 
@@ -27,7 +27,7 @@ All 2.7k DFPT results are published as a release asset and used directly by the 
 
 [`dielectrics-tasks.json.gz`](https://github.com/janosh/dielectrics/releases/download/v0.1.0/dielectrics-tasks.json.gz)
 
-`df_diel_from_task_coll` downloads the asset on first use, then filters and processes it with pandas. To select all materials with figure of merit $\Phi_\text{M} > 200$ (defined as $\Phi_\text{M} = E_\text{gap} \cdot \epsilon_\text{total}$) and $E_\text{hull-dist} < 0.05\ \text{eV}$:
+`df_diel_from_task_coll` downloads the asset on first use, then filters and processes it with pandas. The same goes for the large intermediate data files (Wren predictions, screening sets, element-substitution matrix): they're gzipped assets of the [v0.1.0 release](https://github.com/janosh/dielectrics/releases/tag/v0.1.0) rather than tracked in git, and `dielectrics.data_file()` downloads each one into `data/` the first time a script reads it. To select all materials with figure of merit $\Phi_\text{M} > 200$ (defined as $\Phi_\text{M} = E_\text{gap} \cdot \epsilon_\text{total}$) and $E_\text{hull-dist} < 0.05\ \text{eV}$:
 
 ```py
 from dielectrics.db.fetch_data import df_diel_from_task_coll

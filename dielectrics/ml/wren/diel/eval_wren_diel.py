@@ -3,7 +3,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import pymatviz as pmv
 
-from dielectrics import DATA_DIR, PAPER_FIGS, Key
+from dielectrics import DATA_DIR, PAPER_FIGS, Key, data_file
 from dielectrics.db.fetch_data import df_diel_from_task_coll
 from dielectrics.plots import plt  # side-effect import sets plotly template and plt.rc
 
@@ -90,7 +90,7 @@ fig.show()
 
 # %%
 df_wren_seed = pd.read_csv(
-    f"{DATA_DIR}/wren/screen/wren-diel-single-robust-mp+wbm.csv"
+    data_file("wren/screen/wren-diel-single-robust-mp+wbm.csv.gz")
 ).set_index(Key.mat_id)
 df_wren_seed.describe()
 
@@ -109,7 +109,7 @@ ax_res.set_title(
 
 # %%
 df_wren_elemsub = pd.read_csv(
-    f"{DATA_DIR}/wren/screen/wren-elemsub-mp+wbm+hull.csv"
+    data_file("wren/screen/wren-elemsub-mp+wbm+hull.csv.gz")
 ).set_index(Key.mat_id)
 
 
@@ -137,12 +137,16 @@ plt.savefig(img_path)
 
 # %% EVALUATING WREN ENSEMBLE STARTS HERE
 df_elec = pd.read_csv(
-    f"{DATA_DIR}/wren/screen/wren-screen-mp+wbm-diel-elec-ensemble-robust"
-    "-trained-on-all-mp.csv"
+    data_file(
+        "wren/screen/wren-screen-mp+wbm-diel-elec-ensemble-robust"
+        "-trained-on-all-mp.csv.gz"
+    )
 ).set_index(Key.mat_id)
 df_ionic = pd.read_csv(
-    f"{DATA_DIR}/wren/screen/wren-screen-mp+wbm-diel-ionic-ensemble-robust"
-    "-trained-on-all-mp.csv"
+    data_file(
+        "wren/screen/wren-screen-mp+wbm-diel-ionic-ensemble-robust"
+        "-trained-on-all-mp.csv.gz"
+    )
 ).set_index(Key.mat_id)
 
 

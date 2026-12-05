@@ -522,6 +522,8 @@ for (x0, x1), (y0, y1), clr, txt in (
     )
 
 
+# served on GitHub Pages from the v0.1.0 release asset; after regenerating, run
+# gh release upload v0.1.0 dielectrics/plots/pareto-plotly.html --clobber
 fig.write_html(f"{module_dir}/pareto-plotly.html", include_plotlyjs="cdn")
 # fig.write_image(f"{PAPER_FIGS}/pareto-plotly.pdf")
 # fig.show()

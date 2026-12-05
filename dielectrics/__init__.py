@@ -1,6 +1,8 @@
 """Top-level package: shared paths, the column-name Key enum and plotting defaults."""
 
 import os
+import re
+import urllib.request
 from datetime import UTC, datetime
 from enum import unique
 
@@ -15,6 +17,33 @@ PAPER_FIGS = f"{ROOT}/paper/figs"
 DATA_DIR = f"{ROOT}/data"
 SCRIPTS_DIR = f"{ROOT}/scripts"
 today = f"{datetime.now(tz=UTC):%Y-%m-%d}"
+
+
+def data_file(rel_path: str) -> str:
+    """Return the local path of data/{rel_path}, downloading it on first use.
+
+    Large data files aren't tracked in git but stored (gzipped) as assets of the
+    v0.1.0 GitHub release, named after the file's basename with characters GitHub
+    doesn't allow in asset names (like + > =) replaced by underscores.
+
+    Args:
+        rel_path (str): Path relative to the data directory, e.g.
+            "wren/screen/wren-elemsub-mp+wbm.csv.gz".
+
+    Returns:
+        str: Absolute path of the local copy.
+    """
+    local_path = f"{DATA_DIR}/{rel_path}"
+    if not os.path.isfile(local_path):
+        asset_name = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(rel_path))
+        os.makedirs(os.path.dirname(local_path), exist_ok=True)
+        print(f"Downloading {asset_name} to {local_path}")
+        url = f"https://github.com/janosh/dielectrics/releases/download/v0.1.0/{asset_name}"
+        # temp name keeps interrupted downloads from leaving a partial file behind
+        urllib.request.urlretrieve(url, f"{local_path}.part")
+        os.replace(f"{local_path}.part", local_path)
+    return local_path
+
 
 pmv.set_plotly_template("pymatviz_white")
 plt.rcParams["figure.constrained_layout.use"] = True
