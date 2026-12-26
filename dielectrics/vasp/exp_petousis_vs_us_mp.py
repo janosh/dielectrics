@@ -13,18 +13,19 @@ References can be resolved on page 4 of the SI linked above.
 """
 
 # %%
+from typing import Any
+
+import matterviz as mv
 import numpy as np
 import pandas as pd
-import plotly.express as px
-import pymatviz as pmv
 import scipy.stats
-from adjustText import adjust_text
+from IPython.display import display
 from matbench_discovery.structure.prototype import get_protostructure_label
 from mp_api.client import MPRester
 
 from dielectrics import DATA_DIR, PAPER_FIGS, Key
 from dielectrics.db.fetch_data import df_diel_from_task_coll
-from dielectrics.plots import plt  # side-effect import sets plotly template and plt.rc
+from dielectrics.plots import points, subscript, viridis_cells
 
 
 # %%
@@ -58,7 +59,7 @@ assert len(df_exp) == len(mp_data), f"{len(df_exp)=} != {len(mp_data)=}"
 df_mp = pd.DataFrame(mp_data).set_index(Key.mat_id, drop=False)
 
 df_mp = df_mp.rename(columns={"band_gap": Key.bandgap})
-cols = "material_id structure bandgap e_total e_ionic e_electronic n".split()  # noqa: SIM905
+cols = "material_id structure bandgap e_total e_ionic e_electronic n".split()  # ruff: ignore[split-static-string]
 df_exp[
     df_mp[cols].add_suffix("_mp").columns.str.replace("^e_", "diel_", regex=True)
 ] = df_mp[cols]
@@ -103,7 +104,7 @@ def diel_tensor_to_const(csv: str) -> float:
 
     if n_dim == 2:
         return (2 * diel_xyz[0] + diel_xyz[1]) / 3
-    if n_dim in (1, 3):
+    if n_dim in {1, 3}:
         return diel_xyz.mean()
     raise ValueError(f"unexpected number of components in dielectric tensor: {n_dim}")
 
@@ -115,147 +116,116 @@ def diel_tensor_to_const(csv: str) -> float:
 
 
 # %%
-pmv.ptable_heatmap(
-    df_exp[Key.formula],
-    colorbar=dict(title="Element count"),
-    count_mode=pmv.enums.ElemCountMode.occurrence,
-    fmt=".0f",
-)
+elem_counts = mv.count_elements(df_exp[Key.formula], count_mode="occurrence")
+mv.periodic_table(elem_counts, color_bar={"title": "Element count"}).show()
 
 
 # %%
-ax: plt.Axes
-ax = df_exp.plot.scatter(x="n_exp", y="n_petousis", s=40, backend="matplotlib")
+def bound_line(slope: float, color: str) -> dict[str, Any]:
+    """Labeled line marking a relative deviation of slope - 1 from parity."""
+    return {
+        "type": "diagonal",
+        "slope": slope,
+        "intercept": 0,
+        "style": {"color": color, "width": 2, "dash": "2 4", "opacity": 0.5},
+        "annotation": {"text": f"{slope - 1:+.0%}", "color": color},
+    }
 
-ax.autoscale(enable=False)
-ax.axline([0, 0], slope=1, color="black", ls="dashed", alpha=0.5, zorder=0, lw=2)
-ax.axline([0, 0], slope=1.25, color="red", ls="dotted", alpha=0.5, zorder=0, lw=2)
-ax.axline([0, 0], slope=0.75, color="red", ls="dotted", alpha=0.5, zorder=0, lw=2)
 
-ax.annotate("+25%", xy=(0.5, 0.7), xycoords="axes fraction", color="red")
-ax.annotate("-25%", xy=(0.6, 0.3), xycoords="axes fraction", color="red")
-
-ax.set(xlabel=r"$n_\mathrm{exp}$", ylabel=r"$n_\mathrm{Petousis}$")
+# %%
+hover_cols = [Key.mat_id, Key.formula, "n_petousis", "n_exp", "polycrystalline"]
 n_points = len(df_exp.dropna(subset=["n_exp", "n_petousis"]))
-title = f"Experimental vs Petousis DFT refractive index ({n_points:,} samples)"
-ax.set_title(title, y=1.03, fontsize=14)
-
-pmv.powerups.annotate_metrics(df_exp.n_exp, df_exp.n_petousis, fig=ax, loc="upper left")
-
-# plt.savefig(f"{PAPER_FIGS}/refractive-index-exp-petousis.pdf")
-
-
-# %%
-n_points = len(df_exp[["diel_total_petousis", Key.diel_total_exp]].dropna())
-
-fig = px.scatter(
-    df_exp,
-    x=Key.diel_total_exp,
-    y="diel_total_petousis",
-    hover_data=[Key.mat_id, Key.formula, "n_petousis", "n_exp", "polycrystalline"],
-    color="n_exp",
-    height=700,
-    width=1000,
-    log_x=(log_log := True),
-    log_y=log_log,
-    labels={
-        Key.diel_total_exp: "Experimental Permittivity",
-        "diel_total_petousis": "Petousis Permittivity",
-        "n_exp": "refractive<br>index <i>n<i>",
-    },
-)
-
-fig.layout.title = dict(
-    text=f"Experimental vs Petousis Permittivity ({n_points:,} points)", x=0.5
-)
-# use marker_sizeref to apply scaling factor to marker sizes defined by column value
-fig.update_traces(marker={"size": 15})
-if log_log:
-    fig.layout.xaxis.range = [0.7, 3]
-    fig.layout.yaxis.range = [0.7, 3]
-pmv.powerups.add_identity_line(fig)
+mv.scatter_plot(
+    [points(df_exp, "n_exp", "n_petousis", hover=hover_cols)],
+    x_axis={"label": "n<sub>exp</sub>"},
+    y_axis={"label": "n<sub>Petousis</sub>"},
+    parity={"fit_line": False, "metrics": ["MAE", "R2"]},
+    ref_lines=[bound_line(1.25, "red"), bound_line(0.75, "red")],
+    title=f"Experimental vs Petousis DFT refractive index ({n_points:,} samples)",
+).show()
 
 
 # %%
-def ceil_div(a: float, b: float) -> int:
-    """Return the ceiling of an integer division, i.e. always round up."""
-    return int(-(a // -b))
+xy_cols = (Key.diel_total_exp, "diel_total_petousis")
+n_points = len(df_exp.dropna(subset=xy_cols))
+has_n_exp = df_exp.n_exp.notna()
+unknown_n_style = {"fill": "gray", "radius": 6}
+series = [
+    points(
+        df_exp[has_n_exp],
+        *xy_cols,
+        color="n_exp",
+        hover=hover_cols,
+        label="known refractive index",
+        point_style={"radius": 6},
+    ),
+    points(
+        df_exp[~has_n_exp],
+        *xy_cols,
+        hover=hover_cols,
+        label="unknown refractive index",
+        point_style=unknown_n_style,
+    ),
+]
+mv.scatter_plot(
+    series,
+    x_axis={"label": "Experimental Permittivity", "scale_type": "log"},
+    y_axis={"label": "Petousis Permittivity", "scale_type": "log"},
+    x_range=[4, 1000],
+    y_range=[4, 1000],
+    color_bar={"title": "refractive index n"},
+    parity={"fit_line": False, "metrics": []},
+    title=f"Experimental vs Petousis Permittivity ({n_points:,} points)",
+).show()
 
 
-# sources = ["exp", "us", "petousis"]
-# sources = ["exp", "us", "petousis", "mp"]
-# xy_pairs = list(itertools.combinations(sources, 2))
-xy_pairs = [("exp", "us"), ("exp", "petousis"), ("exp", "mp")]
-n_rows = 1  # ceil_div(len(xy_pairs), len(sources))
-n_cols = len(xy_pairs)  # len(sources)
-fig_height = n_rows * 4
-fig_width = n_cols * 5
-
-fig, axs = plt.subplots(n_rows, n_cols, figsize=(fig_width, fig_height))
-
-super_title = "Blue points from Petousis 2017, red ones from Petousis 2016"
-fig.suptitle(super_title, y=1.15)
-
+# %%
+labels = {"petousis": "Petousis", "exp": "Experiment", "mp": "MP", "us": "Us"}
 outlier_tresh = 0.5  # 50%
 lb, ub = 1 - outlier_tresh, 1 + outlier_tresh  # lower and upper bounds
+panels = {}
 
-for ax, (src1, src2) in zip(axs.flat, xy_pairs, strict=True):
-    col_name1, col_name2 = f"diel_total_{src1}", f"diel_total_{src2}"
-    col1, col2 = df_exp[col_name1], df_exp[col_name2]
-    cs = df_exp.series.map({"Petousis 2017": "red", "Petousis 2016": "blue"})
+for src in ("us", "petousis", "mp"):
+    x_col, y_col = Key.diel_total_exp, f"diel_total_{src}"
+    ratio = df_exp[y_col] / df_exp[x_col]
+    outliers = sum((ratio < lb) | (ratio > ub)) / len(df_exp)
+    is_far_outlier = (ratio < lb / 2) | (ratio > ub * 2)
 
-    df_exp.plot.scatter(x=col_name1, y=col_name2, color=cs, ax=ax, backend="matplotlib")
+    series = []
+    for year, color in ((2017, "red"), (2016, "blue")):
+        source = f"Petousis {year}"
+        df_source = df_exp[df_exp.series == source].dropna(subset=[x_col, y_col])
+        # label far outliers with their formula
+        point_labels = [
+            {"text": subscript(formula), "auto_placement": True} if is_far else {}
+            for formula, is_far in zip(
+                df_source[Key.formula], is_far_outlier[df_source.index], strict=True
+            )
+        ]
+        source_points = points(
+            df_source,
+            x_col,
+            y_col,
+            hover=hover_cols,
+            label=source,
+            point_label=point_labels,
+            point_style={"fill": color, "symbol_type": "Circle"},
+        )
+        series.append(source_points)
 
-    ax.set(yscale="log", xscale="log")
-    ax.set_xlabel(f"$\\epsilon_\\mathrm{{total}}^\\mathrm{{{src1}}}$", fontsize=15)
-    ax.set_ylabel(f"$\\epsilon_\\mathrm{{total}}^\\mathrm{{{src2}}}$", fontsize=15)
-
-    points = len(df_exp[[col_name1, col_name2]].dropna())
-    labels = {"petousis": "Petousis", "exp": "Experiment", "mp": "MP", "us": "Us"}
-    title = f"$\\bf {labels[src1]}$ vs $\\bf {labels[src2]}$ ({points:,} points)"
-    ax.set_title(label=title, y=1.03, fontsize=16)
-
-    weak_outliers = (col1 * lb > col2) | (col1 * ub < col2)
-    far_outliers = (col1 * lb / 2 > col2) | (col1 * ub * 2 < col2)
-    outliers = sum(weak_outliers) / len(df_exp)  # fraction of weak outliers
-    pmv.powerups.annotate_metrics(
-        col1,
-        col2,
-        fig=ax,
-        suffix=f"{outliers=:.1%}",
-        fmt=".3",
-        prop={"size": 13},
-        loc="upper left",
+    outlier_metric = {"label": "outliers (%)", "value": 100 * outliers}
+    panels[src] = mv.scatter_plot(
+        series,
+        x_axis={"label": "ε<sub>total exp</sub>", "scale_type": "log"},
+        y_axis={"label": f"ε<sub>total {src}</sub>", "scale_type": "log"},
+        parity={"fit_line": False, "metrics": ["MAE", "R2", outlier_metric]},
+        ref_lines=[bound_line(ub, "purple"), bound_line(lb, "purple")],
+        title=f"Experiment vs {labels[src]} ({sum(ratio.notna()):,} points)",
     )
 
-    # annotate outliers with formula
-    annos = []
-    for tupl in df_exp[far_outliers].itertuples():
-        row = tupl._asdict()
-        formula, x_pos, y_pos = row[Key.formula], row[col_name1], row[col_name2]
-        anno = ax.annotate(
-            formula,
-            xy=(x_pos, y_pos),
-            ha="center",
-            fontsize=12,
-        )
-        annos.append(anno)
-    adjust_text(annos, ax=ax, arrowprops=dict(arrowstyle="-", color="black", lw=0.5))
-
-    ax.autoscale(enable=False)
-    ax.axline([0, 0], [1, 1], c="black", ls="dashed", alpha=0.5, zorder=0)
-    ax.fill_between([0, 1e4], [0, lb * 1e4], [0, ub * 1e4], color="purple", alpha=0.1)
-
-axs[0].annotate(
-    f"+{outlier_tresh:.0%}", xy=(0.42, 0.8), xycoords="axes fraction", fontsize=10
-)
-axs[0].annotate(
-    f"-{outlier_tresh:.0%}", xy=(0.6, 0.6), xycoords="axes fraction", fontsize=10
-)
-
-
-fig.suptitle("")  # remove suptitle in saved figure
-plt.savefig(f"{PAPER_FIGS}/exp-vs-us-vs-petousis-vs-mp-diel-total.pdf")
+display(mv.widget_grid(panels))
+pdf_names = {f"exp-vs-{src}-diel-total": fig for src, fig in panels.items()}
+mv.export_widgets(pdf_names, PAPER_FIGS, fmt="pdf")
 
 
 # %%
@@ -287,7 +257,7 @@ df_exp[[*info_cols, *color_cols]].round(4).to_csv(
 
 vmin, vmax = df_exp[list(color_cols)].min(), df_exp[list(color_cols)].max()
 
-# split dataframe into two tables and write each to a separate PDF
+# split dataframe into two tables
 # (np.array_split returns plain arrays for DataFrames with numpy 2.5 + pandas 3)
 df_exp_numbered = df_exp.reset_index(drop=True)
 df_exp_numbered.index += 1  # start index at 1
@@ -299,10 +269,10 @@ for sub_df in (df_exp_numbered.iloc[:n_first], df_exp_numbered.iloc[n_first:]):
         .style.format(precision=1)
     )
     for key, col in color_cols.items():
-        styler = styler.background_gradient(
-            subset=col, cmap="viridis", axis=None, vmin=vmin[key], vmax=vmax[key]
+        styler = styler.apply(
+            viridis_cells, subset=[col], v_min=vmin[key], v_max=vmax[key]
         )
-    # df_to_pdf(styler, f"{PAPER_FIGS}/table-exp-data-{idx}.pdf")
+    display(styler)
 
 
 # %% calculate percentiles for our experimental results w.r.t.

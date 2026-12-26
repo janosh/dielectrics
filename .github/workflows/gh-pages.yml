@@ -15,7 +15,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # pareto_plotly_dash.py writes the page, which is published as a release asset
+      # pareto_dashboard.py writes the page, which is published as a release asset
       - name: Download Pareto plot page
         run: |
           mkdir -p artifacts

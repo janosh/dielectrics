@@ -5,10 +5,9 @@ eigenvalues corresponding to imaginary phonon modes.
 # %%
 from collections.abc import Sequence
 
+import matterviz as mv
 import numpy as np
 import pandas as pd
-import plotly.express as px
-import pymatviz as pmv
 from scipy.constants import milli, tera, value
 
 from dielectrics import PAPER_FIGS, Key
@@ -20,7 +19,7 @@ __date__ = "2024-04-04"
 
 # following Qu et al. https://www.nature.com/articles/s41597-020-0418-6 allow
 # imaginary frequencies up to 1 meV = 0.2417 THz before considering a material unstable
-meV_to_THz = value("electron volt-hertz relationship") / tera * milli  # noqa: N816
+meV_to_THz = value("electron volt-hertz relationship") / tera * milli  # ruff: ignore[mixed-case-variable-in-global-scope]
 imaginary_tol = -1 * meV_to_THz
 
 
@@ -43,7 +42,6 @@ dyn_mat_keys = ["normalmode_eigenvals"]
 df_phonon = df_diel_from_task_coll(
     query={},
     fields=[f"calcs_reversed.output.{key}" for key in dyn_mat_keys],
-    cache=False,
     drop_dup_ids=True,
 )
 
@@ -72,30 +70,25 @@ df_phonon.isna().sum()
 for mat_id in ("mp-756175", "mp-1225854:W->Te"):
     phonon_freqs = df_phonon.loc[mat_id, Key.phonon_freqs]
 
-    fig = px.scatter(
-        x=range(len(phonon_freqs)),
-        y=phonon_freqs,
-        labels={"x": "Eigenvalue Index", "y": "Frequency (THz)"},
-    )
-    y_min = np.min(phonon_freqs) - 2
-    if y_min < imaginary_tol:
-        fig.add_hrect(
-            y0=imaginary_tol, y1=y_min, line_width=0, fillcolor="red", opacity=0.1
-        )
-        fig.add_hline(y=imaginary_tol, line_color="red", opacity=0.5)
-
+    y_min = min(phonon_freqs) - 2
+    imag_region = {"lower": y_min, "upper": imaginary_tol, "fill": "red"}
+    imag_line = {"type": "horizontal", "y": imaginary_tol, "style": {"color": "red"}}
     n_imag_freqs = np.sum(phonon_freqs < imaginary_tol)
     imag_pct = n_imag_freqs / len(phonon_freqs)
-    title = f"{mat_id.replace('->', '→')}"
-    fig.layout.title.update(text=title, x=0.5, y=0.98)
-    anno_text = f"{n_imag_freqs} imaginary frequencies = {imag_pct:.0%}"
-    fig.add_annotation(
-        text=anno_text, x=1, y=1, xref="paper", yref="paper", showarrow=False
-    )
-    fig.layout.margin = dict(l=0, t=30, b=0, r=0)
-    fig.show()
 
-    pmv.save_fig(fig, f"{PAPER_FIGS}/{mat_id}-phonon-freqs.svg", width=300, height=200)
+    fig = mv.scatter_plot(
+        [{"x": range(len(phonon_freqs)), "y": phonon_freqs, "markers": "points"}],
+        x_axis={"label": "Eigenvalue Index"},
+        y_axis={"label": "Frequency (THz)", "range": [y_min, None]},
+        fill_regions=[imag_region | {"fill_opacity": 0.1}]
+        if y_min < imaginary_tol
+        else [],
+        ref_lines=[imag_line] if y_min < imaginary_tol else [],
+        title=mat_id.replace("->", "→"),
+        annotation=f"{n_imag_freqs} imaginary frequencies = {imag_pct:.0%}",
+    )
+    fig.show()
+    fig.to_img(f"{PAPER_FIGS}/{mat_id}-phonon-freqs.svg", width=300, height=200)
 
 
 # %%
@@ -114,49 +107,49 @@ print(stable_report)
 
 # %%
 x_min = -10
-fig = px.histogram(
-    df_phonon.query(f"{x_min} < {Key.min_ph_freq} < {imaginary_tol}")[Key.min_ph_freq],
-    nbins=400,
-    labels={
-        "value": "Minimum Phonon Frequency ω<sub>min</sub> (THz)",
-        "count": "Number of Materials",
-    },
-)
-# plot materials with min phonon freq > imaginary_tol as green histogram
-fig.add_histogram(
-    x=df_phonon.query(f"{Key.min_ph_freq} > {imaginary_tol}")[Key.min_ph_freq],
-    marker=dict(color="rgba(10, 200, 120, 0.8)"),
-)
+unstable = df_phonon.query(f"{x_min} < {Key.min_ph_freq} < {imaginary_tol}")
+stable = df_phonon.query(f"{Key.min_ph_freq} > {imaginary_tol}")
 
-anno_text = f"Imaginary Threshold={imaginary_tol:.2f} THz"
-anno = dict(
-    text=anno_text, x=imaginary_tol, xanchor="right", font=dict(size=14, color="red")
-)
-fig.add_vline(
-    x=imaginary_tol + 0.01,
-    line=dict(color="red", width=4, dash="dash"),
-    opacity=0.5,
-    annotation=anno,
-)
-# annotate min phonon freqs of synthesized compounds
-for mat_id in ("mp-756175", "mp-1225854:W->Te"):
+threshold = {
+    "type": "vertical",
+    "x": imaginary_tol,
+    "style": {"color": "red", "width": 4, "dash": "8 5", "opacity": 0.5},
+    "annotation": {
+        "text": f"Imaginary Threshold={imaginary_tol:.2f} THz",
+        "color": "red",
+        "position": "end",
+        "side": "left",
+    },
+}
+# mark min phonon freqs of synthesized compounds
+synthesized = []
+for mat_id, label_y in (("mp-756175", 60), ("mp-1225854:W->Te", 120)):
     min_ph_freq = df_phonon.loc[mat_id, Key.min_ph_freq]
-    fig.add_annotation(
-        x=min_ph_freq,
-        y=1,
-        text=f"<b>{mat_id.replace('->', '→')}</b><br>{min_ph_freq:.2f} THz",
-        showarrow=True,
-        arrowhead=1,
-        font=dict(size=14),
-        # increase the arrow length for one of the annotations
-        ay=-70 if mat_id == "mp-756175" else -120,
-        ax=-50 if mat_id == "mp-756175" else -90,
+    synthesized.append(
+        {
+            "type": "vertical",
+            "x": min_ph_freq,
+            "style": {"width": 1},
+            "annotation": {
+                "text": f"{mat_id.replace('->', '→')}: {min_ph_freq:.2f} THz",
+                "position": "end",
+                "offset": {"y": label_y},
+                "side": "left",
+            },
+        }
     )
 
-fig.layout.xaxis.update(range=(x_min, 0.5))
-fig.layout.title.update(text=stable_report, x=0.5, y=0.98)
-fig.layout.margin = dict(l=0, t=30, b=0, r=0)
-fig.layout.update(showlegend=False)
+fig = mv.histogram(
+    {"unstable": unstable[Key.min_ph_freq], "stable": stable[Key.min_ph_freq]},
+    bins=200,
+    x_axis={
+        "label": "Minimum Phonon Frequency ω<sub>min</sub> (THz)",
+        "range": [x_min, 0.5],
+    },
+    y_axis={"label": "Number of Materials"},
+    ref_lines=[threshold, *synthesized],
+    title=stable_report,
+    show_legend=False,
+)
 fig.show()
-
-pmv.save_fig(fig, f"{PAPER_FIGS}/min-phonon-freq-hist.svg", width=600, height=400)
+fig.to_img(f"{PAPER_FIGS}/min-phonon-freq-hist.svg", width=600, height=400)

@@ -1,13 +1,12 @@
 # %%
 import os
 
-import matplotlib.pyplot as plt
+import matterviz as mv
 import pandas as pd
-import pymatviz as pmv
-import seaborn as sns
 
 from dielectrics import PAPER_FIGS, Key, data_file
 from dielectrics.db.fetch_data import df_diel_from_task_coll
+from dielectrics.plots import axis_labels, points
 
 
 __author__ = "Janosh Riebesell"
@@ -19,7 +18,7 @@ bandgap_wren_std_col = "bandgap_wren_std"
 diel_elec_wren_std_col = "diel_elec_wren_std"
 diel_ionic_wren_std_col = "diel_ionic_wren_std"
 
-df_vasp = df_diel_from_task_coll({}, cache=False)
+df_vasp = df_diel_from_task_coll({})
 assert len(df_vasp) == 2552, f"Expected 2552 materials, got {len(df_vasp)}"
 
 # filter out rows with diel_elec > 100 since those seem untrustworthy
@@ -50,65 +49,24 @@ for wren_csv_path, col, std_col in (
 
 
 # %% dielectric constant parity plot Wren vs PBE
-axis_labels = {
-    Key.diel_elec_pbe: r"$\epsilon_\text{elec\ PBE}$",
-    Key.diel_elec_wren: r"$\epsilon_\text{elec\ Wren}$",
-    Key.diel_ionic_pbe: r"$\epsilon_\text{ionic\ PBE}$",
-    Key.diel_ionic_wren: r"$\epsilon_\text{ionic\ Wren}$",
-    Key.bandgap_us: r"$E_\text{gap\ PBE}$ (eV)",
-    Key.bandgap_wren: r"$E_\text{gap\ Wren}$ (eV)",
-}
-
-
 for pbe_col, wren_col, std_col in (
     # (Key.diel_elec_pbe, Key.diel_elec_wren, diel_elec_wren_std_col),
     # (Key.diel_ionic_pbe, Key.diel_ionic_wren, diel_ionic_wren_std_col),
     (Key.bandgap_us, Key.bandgap_wren, bandgap_wren_std_col),
 ):
-    df_plot = df_vasp.sort_values(by=std_col).dropna(subset=[pbe_col, wren_col])
+    df_plot = df_vasp.sort_values(by=std_col).dropna(subset=[std_col])
     if pbe_col == Key.diel_elec_pbe:
         df_plot = df_plot.query(f"{wren_col} < 50")
-    grid = sns.jointplot(
-        x=pbe_col,
-        y=wren_col,
-        data=df_plot,
-        space=0,
-        # x=pbe_col, y=wren_col, data=df_plot, space=0, marginal_kws=dict(bins=100)
+
+    hover_cols = [Key.mat_id, Key.formula]
+    fig = mv.scatter_plot(
+        [points(df_plot, pbe_col, wren_col, color=std_col, hover=hover_cols)],
+        x_axis={"label": axis_labels[pbe_col].replace("us", "PBE")},
+        y_axis={"label": axis_labels[wren_col]},
+        color_bar={"title": f"{axis_labels[wren_col]} std"},
+        parity={"fit_line": False, "metrics": []},
+        marginals="histogram",
     )
-    ax = grid.ax_joint
-    # ax.set_xscale("log")
-    # ax.set_yscale("log")
-    if pbe_col == Key.diel_elec_pbe:
-        ax.set(xlim=(0, 50), ylim=(0, 50))
-
-    scatter = ax.scatter(
-        x=pbe_col,
-        y=wren_col,
-        data=df_plot,
-        c=std_col,
-        cmap="viridis",
-    )
-
-    cbar = plt.colorbar(
-        scatter,
-        ax=ax,
-        label=f"{axis_labels[wren_col]} std",
-        shrink=0.6,  # shorten and thin color bar
-        orientation="horizontal",
-        pad=-0.15,  # move left
-        anchor=(0.8, 0.8) if pbe_col == Key.bandgap_us else (0.8, 7.2),
-    )
-    cbar.ax.xaxis.set_label_position("top")
-    pmv.powerups.add_identity_line(ax)
-
-    grid.set_axis_labels(
-        axis_labels[pbe_col], axis_labels[wren_col], fontsize=14, labelpad=0
-    )
-
-    n_points = len(df_vasp[[pbe_col, wren_col]].dropna())
-    # ax.annotate(  # add annotation with number of points
-    #     f"n = {n_points:,}", xy=(0.8, 0.4), xycoords="axes fraction", size=11
-    # )
-
+    fig.show()
     quantity = str(pbe_col).rsplit("_", 1)[0].replace("_", "-")
-    pmv.save_fig(grid.figure, f"{PAPER_FIGS}/ml/parity-wren-vs-pbe-{quantity}.pdf")
+    fig.to_img(f"{PAPER_FIGS}/ml/parity-wren-vs-pbe-{quantity}.pdf")

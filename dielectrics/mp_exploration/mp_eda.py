@@ -10,16 +10,22 @@ https://docs.google.com/presentation/d/1yDkW4ml_FSdwlWxCpNMz-1oxdkeScDRVZgZQAScs
 # %% from https://colab.research.google.com/drive/131MZKKeOhoseoVTJmPuOXVJvDoNes1ge
 import os
 
+import matterviz as mv
 import numpy as np
 import pandas as pd
-import plotly.express as px
-import pymatviz as pmv
-from matplotlib.patches import Ellipse
-from pymatgen.util.string import latexify
-from pymatviz import crystal_sys_order
+from IPython.display import display
 
 from dielectrics import DATA_DIR, PAPER_FIGS, Key
-from dielectrics.plots import plt  # side-effect import sets plotly template and plt.rc
+from dielectrics.plots import (
+    axis_labels,
+    crystal_sys_violins,
+    density,
+    ellipse,
+    fom_isolines,
+    hist_grid,
+    points,
+    subscript,
+)
 
 
 os.makedirs(f"{PAPER_FIGS}/eda/", exist_ok=True)
@@ -37,180 +43,103 @@ df_diel_mp["spacegroup.number"] = (
 
 
 # %% Band gap vs different parts of dielectric constant
-height = (n_rows := 1) * 7
-width = (n_cols := 3) * 8
+x_max, y_max = 400, 8
+isolines = fom_isolines({30: "red", 120: "orange", 240: "green"}, x_max)
+# regions of interest for different devices
+device_regions = [
+    ellipse(
+        (70, 370), (2, 6.4), "gray", "ideal high-κ dielectrics", text_xy=(310, 5.9)
+    ),
+    ellipse((75, 225), (5.2, 6.8), "blue", "Flash storage"),
+    ellipse((125, 275), (3.2, 5.2), "teal", "CPU"),
+    ellipse((205, 355), (1.7, 3.3), "orange", "RAM"),
+]
 
-for file_part in ["total", "parts"]:
-    fig, axs = plt.subplots(n_rows, n_cols, figsize=(width, height))
-
-    x_max, y_max = 400, 8
-    fom_vals = np.outer(np.arange(y_max + 1), np.arange(x_max + 1))
-
-    for ax, x_col in zip(
-        axs.flat, (Key.diel_total_mp, Key.diel_ionic_mp, Key.diel_elec_mp), strict=True
-    ):
-        df_diel_mp_clean = df_diel_mp.query(f"0 < {x_col} < {x_max}")
-        *_, mappable = ax.hist2d(
-            df_diel_mp_clean[x_col],
-            df_diel_mp_clean[Key.bandgap_mp],
-            bins=(150, 150),
-            cmin=1,
-            cmap="Blues_r",
-        )
-
-        diel_part = x_col.split("_")[1]  # Key.diel_total_mp -> "total"
-        exponent = {"elec": r"\infty", "ionic": "0"}.get(diel_part, diel_part)
-        diel_part = {"elec": "electronic"}.get(
-            diel_part, diel_part
-        )  # elec -> electronic
-        x_label = rf"{diel_part} permittivity $\epsilon^\mathrm{{{exponent}}}$"
-
-        ax.set(xlim=[0, x_max], xlabel=x_label)
-        ax.set(ylim=[0, y_max], ylabel="$E_\\mathrm{gap}$ (eV)")
-
-        fom_levels = (30, 120, 240)
-        fom_iso_lines = ax.contour(
-            fom_vals,
-            levels=fom_levels,
-            linestyles="--",
-            linewidths=3,
-            colors=["red", "orange", "green"],
-        )
-        ax.clabel(
-            fom_iso_lines,
-            manual=[(0.9 * x_max, x / (0.95 * x_max)) for x in fom_levels],
-            inline=True,  # interrupt contour lines to place labels
-            inline_spacing=3,  # how much whitespace to leave around label
-            fontsize=14,
-        )
-
-        # Annotation of scatter points with fom_level > 240
-        for row in df_diel_mp_clean.to_dict(orient="records"):
-            fom_row = row[x_col] * row[Key.bandgap_mp]
-            if "total" in x_col and fom_row > 600:
-                continue  # don't overwrite the 'Flash storage'/'CPU'/'RAM' bubbles
-            if fom_row > (50 if "elec" in x_col else 500):
-                anno = latexify(row[Key.formula])  # make numbers in formula subscript
-                ax.annotate(
-                    anno, (row[x_col], row[Key.bandgap_mp]), ha="right", va="top"
-                )
-
-    handles, labels = fom_iso_lines.legend_elements()
-    labels = [r"$\epsilon \cdot E_\mathrm{gap}$ isolines"]
-    for ax in axs[::2]:  # exclude middle Axes
-        cb_ax = ax.inset_axes([0.57, 0.92, 0.4, 0.03])
-        cbar = fig.colorbar(mappable, cax=cb_ax, orientation="horizontal")
-        # place colorbar title 'Hist density' left of colorbar
-        cbar.ax.set_title("Hist density", loc="left", fontsize=14)
-        ax.legend(handles, labels, frameon=False, loc=(0.65, 0.8))
-
-    # plt.colorbar(mappable)  # looks too tall, prefer inset_axes
-
-    high_k_ell = Ellipse(
-        xy=(220, 4.2),
-        width=300,
-        height=4.5,
-        angle=-0.8,
-        facecolor="None",
-        edgecolor="gray",
-        alpha=0.4,
+panels = {}
+for x_col, diel_part, min_fom in (
+    (Key.diel_total_mp, "total", 500),
+    (Key.diel_ionic_mp, "ionic", 500),
+    (Key.diel_elec_mp, "electronic", 50),
+):
+    df_part = df_diel_mp.query(f"0 < {x_col} < {x_max}")
+    foms = df_part[x_col] * df_part[Key.bandgap_mp]
+    # don't overwrite the 'Flash storage'/'CPU'/'RAM' bubbles
+    max_fom = 600 if diel_part == "total" else np.inf
+    df_high_fom = df_part[foms.between(min_fom, max_fom)]
+    high_fom_labels = [
+        {"text": subscript(formula), "auto_placement": True}
+        for formula in df_high_fom[Key.formula]
+    ]
+    bandgaps = df_part[Key.bandgap_mp]
+    materials = density(df_part[x_col], bandgaps, bins=150, label="MP", radius=2.5)
+    high_fom = points(
+        df_high_fom,
+        x_col,
+        Key.bandgap_mp,
+        hover=[Key.mat_id, Key.formula],
+        label="high Φ",
+        point_label=high_fom_labels,
+        point_style={"symbol_type": "Circle", "radius": 2, "fill": "black"},
     )
-    axs[0].add_patch(high_k_ell)
+    regions = device_regions if diel_part == "total" else []
+    panels[diel_part] = mv.scatter_plot(
+        [materials, high_fom, *isolines, *regions],
+        x_axis={"label": f"{diel_part} permittivity", "range": [0, x_max]},
+        y_axis={"label": axis_labels[Key.bandgap_mp], "range": [0, y_max]},
+        color_bar={"title": "Hist density"},
+    )
 
-    axs[0].annotate(
-        "ideal high-$\\kappa$\ndielectrics",
-        xy=(0.65, 0.65),
-        xycoords=high_k_ell,
-        ha="center",
-        va="center",
-        rotation=-38,
-    ).set(color="gray", fontsize=16)
-
-    for (x1, x2), (y1, y2), clr, txt in (
-        ((150, 300), (6, 7.5), "blue", "Flash storage"),
-        ((200, 350), (4.2, 6.2), "teal", "CPU"),
-        ((280, 430), (2.5, 4), "orange", "RAM"),
-    ):
-        ellipse = Ellipse(
-            xy=(x1, y1), width=x2 - x1, height=y2 - y1, angle=-0.3, color=clr, alpha=0.2
-        )
-        axs[0].add_patch(ellipse)
-
-        ha = va = "center"  # horizontal and vertical alignment
-        axs[0].annotate(
-            txt, rotation=-0.3 * 45, xy=(0.5, 0.5), xycoords=ellipse, ha=ha, va=va
-        )
-
-    if file_part == "total":
-        axs[1].remove()
-        axs[2].remove()
-    else:
-        axs[0].remove()
+panels.pop("total").show()
+display(mv.widget_grid(panels))
 
 
 # %%
-plt.figure(figsize=(10, 8))
-
-plt.title(f"{len(df_diel_mp):,} MP materials with computed dielectric properties")
-
-plt.hexbin(
+title = f"{len(df_diel_mp):,} MP materials with computed dielectric properties"
+df_low_n = df_diel_mp.query("n_mp < 4")
+series = [
     # squared refractive index n^2 = electronic dielectric constant epsilon_r
-    df_diel_mp.query("n_mp < 4").n_mp ** 2,
-    df_diel_mp.query("n_mp < 4")[Key.bandgap_mp],
-    mincnt=1,
-)
-
-
-epsilon = np.linspace(0.1, 16, 50)
-for num in [4, 9, 16]:
-    plt.plot(epsilon, num / epsilon, "r--", lw=3)
-
-plt.colorbar(label="Density")
-plt.xlabel(r"Electronic Dielectric Constant $\epsilon_\infty$")
-plt.ylabel(r"PBE Band Gap $E_\mathrm{gap}$ / eV")
-
-plt.legend()
-
-plt.xlim((0, 16))
-plt.ylim((0, 9.5))
-# # plt.savefig(f"{PAPER_FIGS}/eda/diel-elec-vs-bandgap-front-hexbin.pdf")
+    density(
+        df_low_n.n_mp**2, df_low_n[Key.bandgap_mp], bins=80, label="MP", radius=2.5
+    ),
+    *fom_isolines(dict.fromkeys((4, 9, 16), "red"), 16),
+]
+mv.scatter_plot(
+    series,
+    x_axis={"label": "Electronic Dielectric Constant ε<sub>∞</sub>", "range": [0, 16]},
+    y_axis={"label": axis_labels[Key.bandgap_mp], "range": [0, 9.5]},
+    color_bar={"title": "Density"},
+    title=title,
+).show()
 
 
 # %%
-plt.figure(figsize=(10, 8))
-
-plt.title(f"{len(df_diel_mp):,} MP materials with computed dielectric properties")
-
-plt.hexbin(np.log(df_diel_mp[Key.diel_ionic_mp]), df_diel_mp[Key.bandgap_mp], mincnt=1)
-
-
-# epsilon = np.linspace(0.1, 16, 50)
-# for num in [4, 9, 16]:
-#     plt.plot(epsilon, num / epsilon, "r--", lw=3)
-
-plt.colorbar(label="Density")
-plt.xlabel(r"log dielectric constant $\log(\epsilon)$")
-plt.ylabel(r"PBE Bandgap $E_\mathrm{gap}$ / eV")
-
-
-plt.xlim(right=8)
-plt.ylim((-0.1, 9.5))
-# plt.savefig(f"{PAPER_FIGS}/eda/diel-elec-vs-bandgap.pdf")
+df_ionic = df_diel_mp[df_diel_mp[Key.diel_ionic_mp] > 0]
+log_diel_ionic = np.log(df_ionic[Key.diel_ionic_mp])
+mv.scatter_plot(
+    [density(log_diel_ionic, df_ionic[Key.bandgap_mp], bins=80, radius=2.5)],
+    x_axis={"label": "log dielectric constant ln(ε<sub>ionic</sub>)"},
+    y_axis={"label": axis_labels[Key.bandgap_mp]},
+    color_bar={"title": "Density"},
+    title=title,
+).show()
 
 
 # %%
 cbar_title = "Elemental Prevalence among MP Dielectric Training Materials"
-fig = pmv.ptable_heatmap(
-    df_diel_mp[Key.formula], log=True, colorbar=dict(title=cbar_title)
+widget = mv.periodic_table(
+    mv.count_elements(df_diel_mp[Key.formula]),
+    color_scale={"type": "log"},
+    color_bar={"title": cbar_title},
 )
-fig.show()
-pmv.save_fig(fig, f"{PAPER_FIGS}/eda/mp-diel-train-elements-log.pdf")
+widget.show()
+widget.to_img(f"{PAPER_FIGS}/eda/mp-diel-train-elements-log.pdf")
 
 
 # %%
-pmv.spacegroup_bar(df_diel_mp["spacegroup.number"])
-plt.title("Spacegroup distribution among MP Dielectric Training Materials")
-pmv.save_fig(fig, f"{PAPER_FIGS}/eda/mp-diel-train-spacegroup-hist.pdf")
+title = "Spacegroup distribution among MP Dielectric Training Materials"
+widget = mv.spacegroup_bar_plot(df_diel_mp["spacegroup.number"], title=title)
+widget.show()
+widget.to_img(f"{PAPER_FIGS}/eda/mp-diel-train-spacegroup-hist.pdf")
 
 
 # %%
@@ -219,75 +148,28 @@ df_diel_screen = pd.read_csv(f"{DATA_DIR}/mp-exploration/mp-diel-screen.csv.bz2"
 
 # %%
 cbar_title = "Elemental Prevalence among MP Dielectric Screening Materials"
-fig = pmv.ptable_heatmap(
-    df_diel_screen[Key.formula], log=True, colorbar=dict(title=cbar_title)
+widget = mv.periodic_table(
+    mv.count_elements(df_diel_screen[Key.formula]),
+    color_scale={"type": "log"},
+    color_bar={"title": cbar_title},
 )
-fig.show()
-pmv.save_fig(fig, f"{PAPER_FIGS}/eda/mp-diel-screen-elements-log.pdf")
+widget.show()
+widget.to_img(f"{PAPER_FIGS}/eda/mp-diel-screen-elements-log.pdf")
 
 
 # %%
-pmv.spacegroup_bar(df_diel_screen["spacegroup_mp"])
-plt.title("Spacegroup distribution among MP Dielectric Screening Materials")
-pmv.save_fig(fig, f"{PAPER_FIGS}/eda/mp-diel-screen-spacegroup-hist.pdf")
+title = "Spacegroup distribution among MP Dielectric Screening Materials"
+widget = mv.spacegroup_bar_plot(df_diel_screen["spacegroup_mp"], title=title)
+widget.show()
+widget.to_img(f"{PAPER_FIGS}/eda/mp-diel-screen-spacegroup-hist.pdf")
 
 
 # %%
-df_diel_mp[[Key.diel_elec_mp, Key.diel_ionic_mp]].hist(
-    bins=100, log=True, figsize=[18, 4]
-)
+diel_cols = [Key.diel_elec_mp, Key.diel_ionic_mp]
+display(hist_grid(df_diel_mp[diel_cols], bins=100, log=True))
 
 
-# %% recreate figure 3 from Atomate Dielectric paper https://rdcu.be/clY2X with MP
-# dielectric data
-df_diel_mp = df_diel_mp.query("0 < diel_total_mp < 1000")
-
-df_melted = df_diel_mp.melt(
-    id_vars=[Key.crystal_sys, Key.mat_id, Key.formula],
-    value_vars=[Key.diel_elec_mp, Key.diel_ionic_mp],
-    var_name="component",
-    value_name="dielectric constant",
-    ignore_index=False,
-)
-
-df_melted["component"] = df_melted.component.map(
-    {Key.diel_elec_mp: "electronic", Key.diel_ionic_mp: "ionic"}
-)
-fig = px.strip(
-    df_melted,
-    x=Key.crystal_sys,
-    y="dielectric constant",
-    color="component",
-    color_discrete_map={"electronic": "blue", "ionic": "green"},
-    hover_data={Key.mat_id: True, Key.formula: True, Key.crystal_sys: False},
-    # sort strips from high to low spacegroup number
-    category_orders={Key.crystal_sys: crystal_sys_order},
-    height=500,
-    width=1000,
-).update_traces(jitter=1)
-fig.layout.margin.update(l=30, r=30, t=30, b=30)
-fig.layout.legend.update(x=1, y=1, xanchor="right")
-
-
-def rgb_color(val: float, max: float) -> str:  # noqa: A002
-    """Convert a value between 0 and max to a color between red and blue."""
-    return f"rgb({255 * val / max:.1f}, 0, {255 * (max - val) / max:.1f})"
-
-
-n_top = 30
-x_ticks: dict[str, str] = {}
-for cry_sys, df_group in df_diel_mp.groupby(Key.crystal_sys):
-    ionic_top = df_group[Key.diel_ionic_mp].nlargest(n_top).mean()
-    elec_top = df_group[Key.diel_elec_mp].nlargest(n_top).mean()
-    ionic_clr = rgb_color(ionic_top, 212)
-    elec_clr = rgb_color(elec_top, 124)
-    x_ticks[str(cry_sys)] = (
-        f"<b>{cry_sys}</b><br>{len(df_group):,} = {len(df_group) / len(df_diel_mp):.0%}"
-        f"<br><span style='color:{elec_clr}'><b>{elec_top:.0f}</b></span>      "
-        f"<span style='color:{ionic_clr}'><b>{ionic_top:.0f}</b></span>"
-    )
-
-fig.layout.xaxis.update(tickvals=list(range(7)), ticktext=list(x_ticks.values()))
-
-# fig.write_image(f"{PAPER_FIGS}/eda/mp-diel-elec-vs-ionic-strip.pdf")
-fig.show()
+# %%
+crystal_sys_violins(
+    df_diel_mp.query("0 < diel_total_mp < 1000"), *diel_cols, points="strip"
+).show()

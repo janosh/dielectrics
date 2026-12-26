@@ -1,5 +1,5 @@
 [build-system]
-requires = ["uv_build>=0.13.12"]
+requires = ["uv_build>=0.14.0"]
 build-backend = "uv_build"
 
 [project]
@@ -21,10 +21,8 @@ keywords = [
 dependencies = [
   "atomate",
   "fireworks",
-  "matplotlib",
+  "matterviz[export]>=0.12.0",
   "mp-api",
-  "plotly",
-  "pymatviz",
   "pymongo",
   "tqdm",
 ]
@@ -35,12 +33,9 @@ Repo = "https://github.com/janosh/dielectrics"
 [project.optional-dependencies]
 aflow_wyckoff_labels = ["matbench_discovery"]
 single_use_deps = [
-  "adjustText",
-  "crystal_toolkit",
-  "dash",
+  "jinja2",
   "robocrys",
   "scikit_learn",
-  "seaborn",
 ]
 
 [tool.uv.build-backend]
@@ -51,24 +46,32 @@ module-root = ""
 output-format = "concise"
 
 [tool.ruff.lint]
+preview = true
 select = ["ALL"]
 ignore = [
-  "ANN401",  # any-type: **kwargs pass-throughs to plotly/pymatgen/mp-api
-  "C408",    # unnecessary-collection-call: dict(key=...) reads better in nested plotly layouts
-  "COM812",  # missing-trailing-comma: conflicts with ruff format
-  "CPY001",  # missing-copyright-notice: license file covers the repo
-  "D100",    # undocumented-public-module: notebook-style scripts start with a # %% cell
-  "D205",    # missing-blank-line-after-summary: many docstrings have 2-line summaries
-  "EM",      # flake8-errmsg: research scripts raise with inline messages
-  "ERA001",  # commented-out-code: alternative settings kept for toggling between runs
-  "FIX002",  # line-contains-todo: open research TODOs
-  "INP001",  # implicit-namespace-package: script dirs aren't packages
-  "PLR2004", # magic-value-comparison: physical thresholds read clearer inline
-  "PTH",     # flake8-use-pathlib: prefer os.path
-  "S101",    # assert: data sanity checks in analysis scripts
-  "T201",    # print: scripts report progress and results on stdout
-  "TD",      # flake8-todos: same as FIX002
-  "TRY003",  # raise-vanilla-args: same as EM
+  "any-type", # **kwargs pass-throughs to matterviz/pymatgen/mp-api
+  "assert", # data sanity checks in analysis scripts
+  "commented-out-code", # alternative settings kept for toggling between runs
+  "EM", # flake8-errmsg: research scripts raise with inline messages
+  "implicit-namespace-package", # script dirs aren't packages
+  "incorrect-blank-line-after-docstring-summary", # many docstrings have 2-line summaries
+  "line-contains-todo", # open research TODOs
+  "magic-value-comparison", # physical thresholds read clearer inline
+  "manual-path-read", # wants pathlib, see PTH
+  "manual-path-write", # wants pathlib, see PTH
+  "missing-copyright-notice", # license file covers the repo
+  "missing-docstring-returns-section", # one-line docstrings are enough for small helpers
+  "missing-trailing-comma", # conflicts with ruff format
+  "non-empty-init-module", # packages keep their shared helpers in __init__.py
+  "print", # scripts report progress and results on stdout
+  "PTH", # flake8-use-pathlib: prefer os.path
+  "raise-exception-with-message", # same as EM
+  "suspicious-pickle-import", # loading pickles is already flagged
+  "suspicious-subprocess-import", # running subprocesses is already flagged
+  "TD", # flake8-todos: same as line-contains-todo
+  "undocumented-public-module", # notebook-style scripts start with a # %% cell
+  "undocumented-raised-exception", # same as missing-docstring-returns-section
+  "unnecessary-collection-call", # dict(key=...) reads better in nested options
 ]
 pydocstyle.convention = "google"
 isort.lines-after-imports = 2
@@ -76,10 +79,11 @@ isort.split-on-trailing-comma = false
 
 [tool.ruff.lint.per-file-ignores]
 "dielectrics/db/*" = [
-  "C901",    # complex-structure: task-doc parsers handle many optional fields in one pass
-  "PLR0912", # too-many-branches: same as C901
-  "PLR0913", # too-many-arguments: query helpers expose MongoDB filters as kwargs
-  "PLR0915", # too-many-statements: same as C901
+  "complex-structure", # task-doc parsers handle many optional fields in one pass
+  "too-many-branches", # same as complex-structure
+  "too-many-locals", # same as complex-structure
+  "too-many-parameters", # query helpers expose MongoDB filters as kwargs
+  "too-many-statements", # same as complex-structure
 ]
 
 [tool.typos.files]
@@ -104,18 +108,16 @@ atomate = "atomate"
 [tool.ty.analysis]
 # optional extras and one-off script deps the ty hook doesn't install
 allowed-unresolved-imports = [
-  "adjustText.**",
   "alignn.**",
-  "crystal_toolkit.**",
-  "dash.**",
   "jarvis.**",
   "matbench_discovery.**",
   "matminer.**",
   "robocrys.**",
+  "sklearn.**",
 ]
 
 [dependency-groups]
-dev = ["prek>=0.6.0", "ty>=1.0.0"]
+dev = ["prek>=0.6.2", "ty>=1.5.0"]
 
 [tool.prek]
 default_stages = ["pre-commit"]
@@ -123,7 +125,7 @@ default_install_hook_types = ["pre-commit", "commit-msg"]
 
 [[tool.prek.repos]]
 repo = "https://github.com/astral-sh/ruff-pre-commit"
-rev = "v0.17.6"
+rev = "v0.17.8"
 hooks = [
   { id = "ruff-check", args = ["--fix"] },
   { id = "ruff-format" },
@@ -131,18 +133,11 @@ hooks = [
 
 [[tool.prek.repos]]
 repo = "https://github.com/astral-sh/ty-pre-commit"
-rev = "v1.2.0"
+rev = "v1.5.0"
 hooks = [
   # --isolated: don't create/update uv.lock or the local .venv. Override a global
   # UV_FROZEN=1 (needs a uv.lock) and UV_NO_SYNC=1 (skips installing the deps ty resolves)
   { id = "ty", args = ["--isolated"], env = { UV_FROZEN = "0", UV_NO_SYNC = "0" } },
-]
-
-[[tool.prek.repos]]
-repo = "https://github.com/janosh/format-ipy-cells"
-rev = "v0.1.11"
-hooks = [
-  { id = "format-ipy-cells" },
 ]
 
 [[tool.prek.repos]]
@@ -161,17 +156,24 @@ hooks = [
 
 [[tool.prek.repos]]
 repo = "https://github.com/crate-ci/typos"
-rev = "v1.53.0"
+rev = "v1.54.0"
 hooks = [
   { id = "typos", stages = ["pre-commit", "commit-msg"] },
 ]
 
 [[tool.prek.repos]]
-repo = "https://github.com/igorshubovych/markdownlint-cli"
-rev = "v0.50.1"
+repo = "https://github.com/janosh/pdf-compressor"
+rev = "v0.6.0"
+hooks = [
+  { id = "pdf-compressor" }, # lossless, CI skips it
+]
+
+[[tool.prek.repos]]
+repo = "https://github.com/rvben/rumdl-pre-commit"
+rev = "v0.5.0"
 hooks = [
   # MD013: line too long
   # MD033: no inline HTML
   # MD041: first line in a file should be a top-level heading
-  { id = "markdownlint", args = ["--disable", "MD013", "MD033", "MD041", "--"] },
+  { id = "rumdl-check", args = ["--disable", "MD013,MD033,MD041"] },
 ]

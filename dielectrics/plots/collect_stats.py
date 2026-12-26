@@ -19,14 +19,15 @@ It prints:
 """
 
 # %%
-from __future__ import annotations
+import matterviz as mv
 
 from dielectrics import Key
 from dielectrics.db.fetch_data import df_diel_from_task_coll
+from dielectrics.plots import axis_labels
 
 
 # %% see db/readme.md for details on how candidates in each df were selected
-df_all = df_diel_from_task_coll({}, cache=False).round(3)
+df_all = df_diel_from_task_coll({}).round(3)
 
 
 # %%
@@ -147,10 +148,13 @@ print(
 
 
 # %%
-ax = df_all[(~sub_mask) & diel_elec_mask][Key.bandgap_pbe].hist(bins=100, alpha=0.5)
-df_all[(~sub_mask) & diel_elec_mask][Key.bandgap_us].hist(bins=100, alpha=0.5)
-df_all[(~sub_mask) & diel_elec_mask]["bandgap_pbe_best"].hist(bins=100, alpha=0.5)
-ax.legend(["PBE", "US", "PBE best"])
+df_sources = df_all[~sub_mask & diel_elec_mask]
+bandgaps = {
+    "PBE": df_sources[Key.bandgap_pbe].dropna(),
+    "US": df_sources[Key.bandgap_us].dropna(),
+    "PBE best": df_sources["bandgap_pbe_best"].dropna(),
+}
+mv.histogram(bandgaps, bins=100, x_axis={"label": axis_labels[Key.bandgap]}).show()
 
 
 # %%

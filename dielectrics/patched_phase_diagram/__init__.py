@@ -29,4 +29,4 @@ def load_ppd(path: str) -> PatchedPhaseDiagram:
     ```
     """
     with gzip.open(f"{MODULE_DIR}/{path}", mode="rb") as file:
-        return pickle.load(file)  # noqa: S301
+        return pickle.load(file)  # ruff: ignore[suspicious-pickle-usage]

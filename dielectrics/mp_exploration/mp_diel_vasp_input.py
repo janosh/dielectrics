@@ -3,15 +3,18 @@ calcs.
 """
 
 # %%
+import matterviz as mv
 import pandas as pd
 from emmet.core.summary import HasProps
+from IPython.display import display
+from matterviz.widgets.scatter_plot import ScatterPlotWidget
 from mp_api.client import MPRester
-from pymatgen.core import Composition
+from pymatgen.core import Composition, Structure
 from pymatgen.io.vasp import Kpoints
 from tqdm import tqdm
 
 from dielectrics import DATA_DIR, PAPER_FIGS, Key, data_file
-from dielectrics.plots import plt  # side-effect import sets plotly template and plt.rc
+from dielectrics.plots import points
 
 
 # %% fetch the DFPT Dielectric task INCAR/KPOINTS for each material with dielectric data
@@ -88,7 +91,7 @@ df_input[Key.date] = pd.to_datetime(df_input[Key.date])
 # %%
 df_structs = pd.read_json(f"{DATA_DIR}/mp-exploration/mp-diel-train.json.bz2")
 
-df_input[Key.structure] = df_structs[Key.structure]
+df_input[Key.structure] = df_structs.set_index(Key.mat_id)[Key.structure]
 
 
 # %%
@@ -96,17 +99,31 @@ df_input[["incar.EDIFF", "incar.ENCUT"]].value_counts().nlargest(20)
 
 
 # %%
-fig, axs = plt.subplots(nrows=1, ncols=2, figsize=(14, 5))
+def plot_over_time(df: pd.DataFrame) -> dict[str, ScatterPlotWidget]:
+    """Scatter plots of EDIFF and ENCUT vs calculation date for 1000 random rows."""
+    hover_cols = [Key.mat_id, Key.formula]
+    return {
+        param: mv.scatter_plot(
+            [
+                points(
+                    df.sample(1000).reset_index(),
+                    Key.date,
+                    f"incar.{param}",
+                    hover=hover_cols,
+                )
+            ],
+            x_axis={"label": "Date", "scale_type": "time", "format": "%Y"},
+            y_axis={"label": param},
+        )
+        for param in ("EDIFF", "ENCUT")
+    }
 
-fig.suptitle(
-    "Materials Project EDIFF and ENCUT settings for dielectric calcs over time"
-)
 
-df_input.sample(1000).plot.scatter(x=Key.date, y="incar.EDIFF", ax=axs[0])
-df_input.sample(1000).plot.scatter(x=Key.date, y="incar.ENCUT", ax=axs[1])
-
-
-plt.savefig(f"{PAPER_FIGS}/mp-diel-ediff+encut-over-time.pdf")
+# Materials Project EDIFF and ENCUT settings for dielectric calcs over time
+panels = plot_over_time(df_input)
+display(mv.widget_grid(panels))
+pdf_names = {f"mp-diel-{param.lower()}-over-time": fig for param, fig in panels.items()}
+mv.export_widgets(pdf_names, PAPER_FIGS, fmt="pdf")
 
 
 # %% important to convert to Composition for 'in' check as Osmium would also give true
@@ -115,21 +132,17 @@ df_input["is_oxide"] = df_input[Key.formula].map(lambda x: "O" in Composition(x)
 
 
 # %%
-fig, axs = plt.subplots(nrows=1, ncols=2, figsize=(14, 5))
-
-fig.suptitle("Sample 1000 EDIFF and ENCUT without oxygen")
-
-df_input[~df_input.is_oxide].sample(1000).plot.scatter(
-    x=Key.date, y="incar.EDIFF", ax=axs[0]
-)
-df_input[~df_input.is_oxide].sample(1000).plot.scatter(
-    x=Key.date, y="incar.ENCUT", ax=axs[1]
-)
+non_oxide_panels = {
+    f"{param} without oxygen": fig
+    for param, fig in plot_over_time(df_input[~df_input.is_oxide]).items()
+}
+display(mv.widget_grid(non_oxide_panels))
 
 
 # %%
 df_input["auto_kpts"] = df_input[Key.structure].map(
-    lambda struct: Kpoints.automatic_density(struct, 3000).kpts
+    lambda dct: Kpoints.automatic_density(Structure.from_dict(dct), 3000).kpts,
+    na_action="ignore",
 )
 
 

@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import contextlib
 
+import matterviz as mv
 import pandas as pd
+from IPython.display import display
 from pymatgen.core import Composition
 from tqdm import tqdm
 
@@ -70,7 +72,11 @@ df_fws[list(metadata_df)] = metadata_df
 
 
 # %%
-df_fws[["state", "nsites"]].hist(by="state", bins=50, figsize=(12, 8))
+hists = {
+    state: mv.histogram(n_sites, bins=50, x_axis={"label": "Number of sites"})
+    for state, n_sites in df_fws.groupby("state").nsites
+}
+display(mv.widget_grid(hists))
 
 df_fws.groupby("state").nsites.mean()
 

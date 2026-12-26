@@ -1,15 +1,18 @@
 # %%
 from itertools import combinations
+from typing import Any
 
+import matterviz as mv
 import pandas as pd
-import pymatviz as pmv
+from IPython.display import display
+from matterviz.widgets.scatter_plot import ScatterPlotWidget
 
 from dielectrics import DATA_DIR, PAPER_FIGS, Key
-from dielectrics.plots import plt  # side-effect import sets plotly template and plt.rc
+from dielectrics.plots import points
 
 
 # %%
-def path_fn(part: str) -> str:  # noqa: D103
+def path_fn(part: str) -> str:  # ruff: ignore[undocumented-public-function]
     return f"{DATA_DIR}/wren/diel/wren-mp-diel-{part}-trained-on-all-mp.csv"
 
 
@@ -73,57 +76,45 @@ df_exp["diel_total_robust_wren_std"] = (
 
 
 # %%
-fig, axs = plt.subplots(nrows=3, ncols=2, figsize=(12, 12))
-
-fig.suptitle("Blue points from Petousis 2017, red ones from Petousis 2016", y=1)
-
-for ax, (col1, col2) in zip(
-    axs.flat, combinations(["exp", "wren", "mp", "robust_wren"], 2), strict=True
-):
-    cs = ["red" if "2017" in series else "C0" for series in df_exp.series]
-    df_exp.plot.scatter(x=f"diel_total_{col1}", y=f"diel_total_{col2}", color=cs, ax=ax)
-    n_samples = len(df_exp[[f"diel_total_{col1}", f"diel_total_{col2}"]].dropna())
-
-    ax.set(xscale="log", xlabel=rf"$\epsilon_\mathrm{{tot}}^\mathrm{{{col1}}}$")
-    ax.set(yscale="log", ylabel=rf"$\epsilon_\mathrm{{tot}}^\mathrm{{{col2}}}$")
-    ax.set(title=f"{col1} vs {col2} total dielectric ({n_samples=})")
-
-    pmv.powerups.annotate_metrics(
-        df_exp[f"diel_total_{col1}"], df_exp[f"diel_total_{col2}"], ax=ax
+def log_parity(
+    series: list[dict[str, Any]], x_col: str, y_col: str
+) -> ScatterPlotWidget:
+    """Log-log parity plot of two total dielectric constants with MAE and R2."""
+    return mv.scatter_plot(
+        series,
+        x_axis={"label": f"ε<sub>tot, {x_col}</sub>", "scale_type": "log"},
+        y_axis={"label": f"ε<sub>tot, {y_col}</sub>", "scale_type": "log"},
+        parity={"fit_line": False, "metrics": ["MAE", "R2"]},
     )
-    ax.axline(
-        [10, 10], [11, 11], color="black", linestyle="dashed", alpha=0.5, zorder=0
-    )
-
-fig.tight_layout()
-
-plt.savefig(f"{PAPER_FIGS}/exp-vs-wren-vs-mp-diel-total.pdf")
 
 
 # %%
-fig, axs = plt.subplots(nrows=1, ncols=2, figsize=(10, 5))
+is_2017 = df_exp.series.str.contains("2017")
+panels = {}
+for col_1, col_2 in combinations(["exp", "wren", "mp", "robust_wren"], 2):
+    x_col, y_col = f"diel_total_{col_1}", f"diel_total_{col_2}"
+    series = [
+        points(df_exp[is_2017], x_col, y_col, label="Petousis 2017"),
+        points(df_exp[~is_2017], x_col, y_col, label="Petousis 2016"),
+    ]
+    panels[f"{col_1}-vs-{col_2}"] = log_parity(series, col_1, col_2)
 
-for ax, wren in zip(axs, ("wren", "robust_wren"), strict=True):
-    df_exp.plot.scatter(
-        x=Key.diel_total_exp,
-        y=Key.diel_total_wren,
-        yerr="diel_total_wren_std",
-        ax=ax,
-        loglog=True,
-    )
-    n_samples = len(df_exp[[f"diel_total_{wren}", Key.diel_total_exp]].dropna())
+display(mv.widget_grid(panels, n_cols=2))
+mv.export_widgets(
+    {f"diel-total-{name}": fig for name, fig in panels.items()}, PAPER_FIGS, fmt="pdf"
+)
 
-    ax.set(xlabel=r"$\epsilon_\mathrm{tot}^\mathrm{exp}$")
-    ax.set(ylabel=rf"$\epsilon_\mathrm{{tot}}^\mathrm{{{wren}}}$")
-    ax.set(title=f"{wren} vs exp total dielectric ({n_samples=})")
 
-    pmv.powerups.annotate_metrics(
-        df_exp[f"diel_total_{wren}"], df_exp[Key.diel_total_exp], ax=ax
-    )
-    ax.axline(
-        [10, 10], [11, 11], color="black", linestyle="dashed", alpha=0.5, zorder=0
-    )
+# %%
+panels = {}
+for wren in ("wren", "robust_wren"):
+    y_col = f"diel_total_{wren}"
+    series = points(df_exp, Key.diel_total_exp, y_col, y_error=f"{y_col}_std")
+    panels[f"exp-vs-{wren}"] = log_parity([series], "exp", wren)
 
-fig.tight_layout()
-
-plt.savefig(f"{PAPER_FIGS}/exp-vs-wren-std-diel-total.pdf")
+display(mv.widget_grid(panels))
+mv.export_widgets(
+    {f"diel-total-{name}-std": fig for name, fig in panels.items()},
+    PAPER_FIGS,
+    fmt="pdf",
+)

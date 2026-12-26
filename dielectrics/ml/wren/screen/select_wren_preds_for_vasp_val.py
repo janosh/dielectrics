@@ -1,12 +1,13 @@
 # %%
+import matterviz as mv
 import pandas as pd
-import pymatviz as pmv
+from IPython.display import display
 from matbench_discovery.data import DataFiles
 from matbench_discovery.data import df_wbm as df_summary
 from mp_api.client import MPRester
 
 from dielectrics import DATA_DIR, Key, data_file
-from dielectrics.plots import plt  # side-effect import sets plotly template and plt.rc
+from dielectrics.plots import axis_labels, density, hist_grid, points
 
 
 # %%
@@ -39,9 +40,8 @@ df_wren["fom_wren_rank_size"] = len(df_wren)
 
 
 # %%
-df_wren.hist(bins=50, figsize=[12, 8], log=True)
-
-plt.suptitle(f"{len(df_wren)=:,}", y=1.08)
+print(f"{len(df_wren)=:,}")
+display(hist_grid(df_wren, bins=50, log=True))
 
 
 # %%
@@ -70,21 +70,24 @@ df_mp_diel = df_mp_diel.query("0 < diel_total_mp < 2000").round(3)
 
 
 # %%
-plt.figure(figsize=(12, 8))
-
-plt.title(f"{len(df_mp_diel)} MP materials with computed dielectric properties")
-
-plt.hexbin(df_mp_diel[Key.diel_total_mp], df_mp_diel[Key.bandgap_mp], mincnt=1)
-
-df_top_1k.plot.scatter(x=Key.diel_total_wren, y=Key.bandgap_pbe, ax=plt.gca())
-
-plt.xlim((0, 1500))
-
-plt.colorbar(label="Density")
-plt.xlabel(r"$\epsilon_\mathrm{tot}$")
-plt.ylabel(r"PBE Band Gap $E_\mathrm{gap}$ / eV")
-
-plt.legend()
+top_1k_style = {"symbol_type": "Circle", "fill": "red", "radius": 3}
+series = [
+    density(df_mp_diel[Key.diel_total_mp], df_mp_diel[Key.bandgap_mp], label="MP"),
+    points(
+        df_top_1k,
+        Key.diel_total_wren,
+        Key.bandgap_pbe,
+        label="Top 1k Wren",
+        point_style=top_1k_style,
+    ),
+]
+mv.scatter_plot(
+    series,
+    x_axis={"label": "ε<sub>total</sub>", "range": [0, 1500]},
+    y_axis={"label": axis_labels[Key.bandgap_pbe]},
+    color_bar={"title": "Density"},
+    title=f"{len(df_mp_diel):,} MP materials with computed dielectric properties",
+).show()
 
 
 # %%
@@ -195,24 +198,18 @@ df_wren["fom_wren_rank_size"] = len(df_wren)
 
 
 # %%
-df_wren.filter(like="diel").hist(figsize=[12, 8], bins=50, log=True)
-
-plt.suptitle(f"{len(df_wren):,} samples", y=1.02)
+print(f"{len(df_wren):,} samples")
+display(hist_grid(df_wren.filter(like="diel"), bins=50, log=True))
 
 
 # %%
 cbar_title = "Elemental distribution of top 1k Wren-predicted FoMs"
-fig = pmv.ptable_heatmap(
-    df_wren.nlargest(1000, Key.fom_wren)[Key.formula],
-    colorbar=dict(title=cbar_title),
-)
-fig.show()
+elem_counts = mv.count_elements(df_wren.nlargest(1000, Key.fom_wren)[Key.formula])
+mv.periodic_table(elem_counts, color_bar={"title": cbar_title}).show()
 
 cbar_title = "Elemental distribution of random 1k samples"
-fig = pmv.ptable_heatmap(
-    df_wren.sample(1000)[Key.formula], colorbar=dict(title=cbar_title)
-)
-fig.show()
+elem_counts = mv.count_elements(df_wren.sample(1000)[Key.formula])
+mv.periodic_table(elem_counts, color_bar={"title": cbar_title}).show()
 
 
 # %%

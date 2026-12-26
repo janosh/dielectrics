@@ -13,7 +13,7 @@ from numpy.linalg import LinAlgError
 from numpy.typing import NDArray
 from pymatgen.core import Structure
 
-from dielectrics import DATA_DIR, ROOT, Key, data_file
+from dielectrics import ROOT, Key, data_file
 
 
 def load_task_docs() -> list[dict[str, Any]]:
@@ -149,7 +149,6 @@ def df_diel_from_task_coll(
     fields: Sequence[str] = DEFAULT_FIELDS,
     col_suffix: str = "_pbe",
     max_diel_total: int = 1000,
-    cache: bool = True,
     drop_dup_ids: bool = True,
 ) -> pd.DataFrame:
     """Fetch dielectric calculation results from the published task dataset (see
@@ -163,16 +162,14 @@ def df_diel_from_task_coll(
             dielectric constants and figure of merit. Defaults to "_pbe".
         max_diel_total (int): Total dielectric constants above this threshold are
             discarded as unreasonable. Defaults to 1000.
-        cache (bool, optional): If True (default), reuse a processed dataframe cached
-            under .db_cache/ when present. If False, reprocess from the dataset.
         drop_dup_ids (bool, optional): If True (default), drop duplicate material IDs.
-
-    Raises:
-        ValueError: If not all dielectric constants are positive.
 
     Returns:
         pd.DataFrame: DataFrame with the requested fields plus electronic, ionic and
             total dielectric constants and figure of merit.
+
+    Raises:
+        ValueError: If not all dielectric constants are positive.
     """
     if isinstance(query, list | tuple):  # treat list of strings as material_ids
         query = {str(Key.mat_id): {"$in": query}}
@@ -193,24 +190,6 @@ def df_diel_from_task_coll(
 
     if not (suffix := col_suffix).startswith("_"):
         raise ValueError(f"{col_suffix=} must start with underscore")
-
-    os.makedirs(cache_dir := f"{DATA_DIR}/.db_cache", exist_ok=True)
-    hash_val = hash(str(query_dict) + str(sorted(fields)))
-    json_path = f"{cache_dir}/{hash_val}.json.gz"
-
-    if cache and os.path.isfile(json_path):
-        print(
-            f"Using cached data from {json_path}. Pass cache=False to reprocess "
-            "from the published dataset."
-        )
-        df_from_cache = pd.read_json(json_path).set_index(Key.mat_id, drop=False)
-        if Key.date in df_from_cache:
-            df_from_cache[Key.date] = df_from_cache[Key.date].astype(str)
-        if Key.structure in df_from_cache:
-            df_from_cache[Key.structure] = df_from_cache[Key.structure].map(
-                Structure.from_dict
-            )
-        return df_from_cache
 
     data = [doc for doc in load_task_docs() if doc_matches(doc, query_dict)]
 
@@ -284,8 +263,7 @@ def df_diel_from_task_coll(
     df_diel[f"fom{suffix}"] = df_diel[f"diel_total{suffix}"] * bandgaps
 
     df_diel[f"fitness{suffix}"] = [
-        get_fitness(*tup)
-        for tup in zip(df_diel[f"diel_total{suffix}"], bandgaps, strict=True)
+        *map(get_fitness, df_diel[f"diel_total{suffix}"], bandgaps)
     ]
 
     df_diel = df_diel.query(f"diel_total{suffix} <= {max_diel_total}")
@@ -305,15 +283,13 @@ def df_diel_from_task_coll(
                     f"{n_duplicates_expected=}, found {orig_len - len(df_diel)}"
                 )
 
-    # convert structures to dict before saving to CSV
-    df_diel.to_json(json_path, index=False, default_handler=lambda x: x.as_dict())
     return df_diel.set_index(Key.mat_id, drop=False)
 
 
 def get_structures_from_task_db(
     material_id: str,
     *,
-    save_dir: str = f"{ROOT}/tmp/structs",  # noqa: S108
+    save_dir: str = f"{ROOT}/tmp/structs",  # ruff: ignore[hardcoded-temp-file]
     fmt: Literal["cif", "poscar", "json"] = "cif",
     verbose: bool = False,
 ) -> Structure:
@@ -341,7 +317,7 @@ def get_structures_from_task_db(
     struct = Structure.from_dict(task_doc["output"]["structure"])
 
     # if save_as is extension, generate filename from date + formula + material ID
-    if fmt.lower() not in ("cif", "poscar", "json"):
+    if fmt.lower() not in {"cif", "poscar", "json"}:
         raise ValueError(f"{fmt=} is not a valid format")
 
     if save_dir is not None:

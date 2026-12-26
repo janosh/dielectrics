@@ -1,8 +1,8 @@
 # %%
 from glob import glob
 
+import matterviz as mv
 import pandas as pd
-import pymatviz as pmv
 import yaml
 from atomate.common.powerups import add_additional_fields_to_taskdocs, add_metadata
 from atomate.vasp.powerups import (
@@ -24,7 +24,7 @@ from dielectrics.db import db
 from dielectrics.mp_exploration import fetch_mp_dielectric_structures
 
 
-with open(f"{ROOT}/fireworks-config/my_launchpad.yaml") as file:
+with open(f"{ROOT}/fireworks-config/my_launchpad.yaml", encoding="utf-8") as file:
     launchpad = LaunchPad.from_dict(yaml.safe_load(file))
 
 
@@ -214,5 +214,5 @@ assert not any(nans_per_col), (
 
 # %%
 cbar_title = "Elemental distribution of new workflows"
-fig = pmv.ptable_heatmap(df_new_wfs.index.to_series(), colorbar=dict(title=cbar_title))
-fig.show()
+elem_counts = mv.count_elements(df_new_wfs.index)
+mv.periodic_table(elem_counts, color_bar={"title": cbar_title}).show()

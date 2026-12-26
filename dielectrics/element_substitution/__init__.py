@@ -10,9 +10,8 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-import pymatviz as pmv
 from numpy.typing import NDArray
-from pymatgen.core import Composition, Structure
+from pymatgen.core import Composition, Element, Structure
 
 from dielectrics import Key, data_file
 
@@ -39,7 +38,7 @@ def load_icsd_trans_mat() -> NDArray[np.float32]:
     # get icsd count matrices, loads a dict mapping spacegroup numbers to submatrices
     pkl_path = data_file("element-substitution/rhys-icsd-elem-count-matrix.pkl")
     with open(pkl_path, mode="rb") as icsd_data:
-        trans_mats = pickle.load(icsd_data)  # noqa: S301
+        trans_mats = pickle.load(icsd_data)  # ruff: ignore[suspicious-pickle-usage]
 
     # combine per-spacegroup transition matrices to get an overall transition matrix
     trans_mat = np.sum([mat for mat in trans_mats.values() if len(mat)], axis=0)
@@ -92,18 +91,15 @@ def replace_similar_elem(
 
     # unlike Rhys' original code, this does not handle isotopes (mostly relevant for
     # Deuterium and Tritium, heavier isotopes are less different) https://git.io/JRUC7
-    z_orig = pmv.utils.atomic_numbers[orig_elem]
+    z_orig = Element(orig_elem).Z
 
     while True:
         z_new = rng.choice(atomic_nums, p=transition_matrix[z_orig - 1])
+        new_elem = Element.from_Z(z_new).symbol
 
         # avoid swapping an element for itself
-        if z_new not in elem_list:
-            break
-
-    new_elem = pmv.utils.element_symbols[z_new]
-
-    return orig_elem, new_elem
+        if new_elem not in elem_list:
+            return orig_elem, new_elem
 
 
 def replace_elems_in_aflow_wyckoff(
@@ -145,13 +141,13 @@ def struct_apply_elem_substitution(
         strict (bool, optional): Whether to raise ValueError for invalid replacements.
             Defaults to True.
 
-    Raises:
-        ValueError: If strict and the replacement is not balanced or not a single
-            element replacement.
-
     Returns:
         Structure | None: New structure with substituted element, or None if the
             replacement was invalid and strict=False.
+
+    Raises:
+        ValueError: If strict and the replacement is not balanced or not a single
+            element replacement.
     """
     elem_diff = dict(
         Composition(orig_struct.formula, allow_negative=True).reduced_composition

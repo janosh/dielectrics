@@ -62,7 +62,7 @@ def du(paths: list[str]) -> str:
     """Disk usage in human readable format (e.g. '2,1GB')."""
     if not paths:
         return ""
-    return subprocess.check_output(["du", "-sh", *paths]).split()[0].decode("utf-8")  # noqa: S603, S607
+    return subprocess.check_output(["du", "-sh", *paths]).split()[0].decode("utf-8")  # ruff: ignore[subprocess-without-shell-equals-true, start-process-with-partial-path]
 
 
 def ldir_is_recent(ldir: str, n_days: int) -> bool:
@@ -168,7 +168,8 @@ def rm_launch_dirs(
 
     if write_log:
         utc_time = datetime.now(tz=UTC)
-        with open(f"deleted_dirs_{utc_time:%Y-%m-%d@%H:%M}.yaml", "w") as file:
+        log_path = f"deleted_dirs_{utc_time:%Y-%m-%d@%H:%M}.yaml"
+        with open(log_path, "w", encoding="utf-8") as file:
             file.write(yaml.dump(dic, sort_keys=False))
 
 

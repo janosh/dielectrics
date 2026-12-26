@@ -1,17 +1,19 @@
 # %% exploratory data analysis of Yin et al. dielectric materials
 from itertools import combinations
+from typing import Any
 
+import matterviz as mv
 import numpy as np
 import pandas as pd
-import plotly.express as px
-import pymatviz as pmv
+from IPython.display import display
 from mp_api.client import MPRester
-from plotly.subplots import make_subplots
 from pymatgen.core import Structure
+from pymatgen.symmetry.analyzer import SymmetryUndeterminedError
+from pymatgen.symmetry.groups import SpaceGroup
 from tqdm import tqdm
 
-from dielectrics import DATA_DIR, Key
-from dielectrics.plots import plt  # side-effect import sets plotly template and plt.rc
+from dielectrics import DATA_DIR, Key, crystal_sys_order
+from dielectrics.plots import axis_labels, points
 
 
 # %%
@@ -19,7 +21,7 @@ df_yim = pd.read_json(f"{DATA_DIR}/others/yim/dielectrics.json.bz2")
 df_yim.index.name = Key.icsd_id
 
 df_yim[Key.structure] = [
-    Structure.from_str(struct, fmt="json") if struct else None
+    Structure.from_str(struct, fmt="json") if pd.notna(struct) else None
     for struct in df_yim[Key.structure]
 ]
 
@@ -29,97 +31,76 @@ for row in tqdm(df_yim.itertuples(), total=len(df_yim)):
         cols = ["spg_symbol", Key.spg]
         if struct := row.structure:
             df_yim.loc[row.Index, cols] = _, spg_num = struct.get_space_group_info()
-            df_yim.loc[row.Index, Key.crystal_sys] = pmv.utils.spg_to_crystal_sys(
-                spg_num
-            )
-    except TypeError:  # 'NoneType' object is not subscriptable
+            crystal_sys = SpaceGroup.from_int_number(spg_num).crystal_system
+            df_yim.loc[row.Index, Key.crystal_sys] = crystal_sys
+    except SymmetryUndeterminedError:
         continue
 
 df_yim = df_yim.dropna(subset=Key.crystal_sys)
 
 
 # %%
-fig = px.scatter(
-    df_yim.reset_index(),
-    x=Key.diel_total_pbe,
-    y=Key.diel_total_mp,
-    color=Key.crystal_sys,
-    hover_data=[Key.icsd_id, Key.spg],
-    hover_name=Key.formula,
-)
+def series_by_crystal_sys(x_col: str, y_col: str) -> list[dict[str, Any]]:
+    """One scatter plot series per crystal system."""
+    hover_cols = [Key.formula, Key.icsd_id, Key.spg]
+    return [
+        points(df_group, x_col, y_col, hover=hover_cols, label=crystal_sys)
+        for crystal_sys, df_group in df_yim.reset_index().groupby(Key.crystal_sys)
+    ]
 
-xy_range = [0.2, 3]
-fig.layout.xaxis.update(range=xy_range, type="log")
-fig.layout.yaxis.update(range=xy_range, type="log")
-fig.layout.margin = dict(t=10, b=10, l=10, r=10)
-fig.layout.legend.update(x=1, y=0, xanchor="right", yanchor="bottom")
-pmv.powerups.add_identity_line(fig)
+
+log_axis = {"scale_type": "log", "range": [1.5, 1000]}
+mv.scatter_plot(
+    series_by_crystal_sys(Key.diel_total_pbe, Key.diel_total_mp),
+    x_axis={"label": axis_labels[Key.diel_total_pbe], **log_axis},
+    y_axis={"label": axis_labels[Key.diel_total_mp], **log_axis},
+    parity={"fit_line": False, "metrics": []},
+).show()
 
 
 # %%
 labels = {Key.bandgap_hse: "HSE", Key.bandgap_pbe: "GGA", Key.bandgap_mp: "MP"}
 
-corr_mat = df_yim[list(labels)].corr() ** 2
-keep = np.triu(np.ones(corr_mat.shape, dtype=bool), 1).reshape(corr_mat.size)
-titles = [f"{R2=:.2f}" for R2 in corr_mat.melt()[keep].value]
+r2_mat = df_yim[list(labels)].corr() ** 2
 
-fig = make_subplots(
-    rows=1, cols=3, shared_xaxes=True, shared_yaxes=True, subplot_titles=titles
-)
-xy_max = 9
-for idx, (xcol, ycol) in enumerate(combinations(labels, 2), 1):
-    sub_fig = px.scatter(
-        df_yim.reset_index(),
-        x=xcol,
-        y=ycol,
-        hover_data=[Key.icsd_id, Key.spg],
-        hover_name=Key.formula,
-        color=Key.crystal_sys,
+panels = {}
+for x_col, y_col in combinations(labels, 2):
+    r2 = r2_mat.loc[x_col, y_col]
+    title = f"{labels[x_col]} vs {labels[y_col]}: R<sup>2</sup> = {r2:.2f}"
+    panels[title] = mv.scatter_plot(
+        series_by_crystal_sys(x_col, y_col),
+        x_axis={"label": axis_labels[x_col], "range": [0, 9]},
+        y_axis={"label": axis_labels[y_col], "range": [0, 9]},
+        parity={"fit_line": False, "metrics": []},
     )
-    # don't show repeated legend labels, only show those of first subplot
-    sub_fig.update_traces(showlegend=idx == 1)
-
-    fig.layout[f"xaxis{idx}"].title = xcol
-    fig.layout[f"yaxis{idx}"].title = ycol
-
-    for trace in sub_fig.data:
-        fig.add_trace(trace, row=1, col=idx)
-    fig = pmv.powerups.add_identity_line(fig, row=1, col=idx)
-
-fig.layout.margin = dict(t=40, b=10, l=10, r=10)
-# fig.layout.width = 1500
-fig.show()
+display(mv.widget_grid(panels))
 
 
 # %%
-fig = pmv.spacegroup_sunburst(df_yim[Key.spg], show_counts="percent")
-title = "Space distribution of Yin et al. dielectric materials"
-fig.layout.title.update(text=title, x=0.5, font=dict(color="lightgray"))
-fig.show()
+mv.spacegroup_sunburst(
+    df_yim[Key.spg],
+    label_text="label+percent",
+    title="Space group distribution of Yim et al. dielectric materials",
+).show()
 
 
 # %%
 df_no_nan = df_yim.dropna(subset=[Key.diel_total_pbe, Key.crystal_sys])
-fig = px.strip(
-    df_no_nan.reset_index(),
-    color=Key.crystal_sys,
-    x=Key.crystal_sys,
-    y=Key.diel_total_pbe,
-    hover_data=[Key.icsd_id, Key.spg],
-    hover_name=Key.formula,
-    labels=labels,
-    log_y=True,
+strips = []
+for crystal_sys in crystal_sys_order:
+    diel_vals = df_no_nan.loc[
+        df_no_nan[Key.crystal_sys] == crystal_sys, Key.diel_total_pbe
+    ]
+    n_points = len(diel_vals)
+    label = f"{crystal_sys}\n{n_points:,} ({n_points / len(df_no_nan):.0%})"
+    strips.append({"y": diel_vals, "label": label})
+
+mv.box_plot(
+    strips,
+    points="strip",
+    y_axis={"label": axis_labels[Key.diel_total_pbe], "scale_type": "log"},
     title="Dielectric constant by crystal system",
-)
-
-fig.update_layout(showlegend=False)
-
-x_ticks = [
-    f"{key}<br>points: {val:,} ({val / len(df_no_nan):.0%})"
-    for key, val in df_yim[Key.crystal_sys].value_counts().items()
-]
-fig.layout.xaxis.update(tickvals=list(range(7)), ticktext=x_ticks)
-fig.show()
+).show()
 
 
 # %% match each Yim structure to candidate MP materials by structure
@@ -133,8 +114,14 @@ df_yim[mp_ids_col := "likely_mp_ids"] = pd.Series(mp_ids)
 
 
 # %%
-df_yim[mp_ids_col].map(len).value_counts().plot(kind="bar", log=True)
-plt.savefig(f"{mp_ids_col}_lens.pdf")
+n_mp_ids = df_yim[mp_ids_col].map(len).value_counts().sort_index()
+fig = mv.bar_plot(
+    [{"x": n_mp_ids.index.astype(str), "y": n_mp_ids}],
+    x_axis={"label": "Number of matching MP materials"},
+    y_axis={"label": "Number of Yim et al. materials", "scale_type": "log"},
+)
+fig.show()
+fig.to_img(f"{mp_ids_col}_lens.pdf")
 
 
 # %% where there are several mp_ids, pick the one with lowest energy above convex hull

@@ -1,14 +1,11 @@
-"""Top-level package: shared paths, the column-name Key enum and plotting defaults."""
+"""Top-level package: shared paths and the column-name Key enum."""
 
 import os
 import re
 import urllib.request
 from datetime import UTC, datetime
-from enum import unique
-
-import plotly.express as px
-import pymatviz as pmv
-from matplotlib import pyplot as plt
+from enum import StrEnum, unique
+from typing import Self
 
 
 PKG_DIR = os.path.dirname(__file__)
@@ -45,12 +42,35 @@ def data_file(rel_path: str) -> str:
     return local_path
 
 
-pmv.set_plotly_template("pymatviz_white")
-plt.rcParams["figure.constrained_layout.use"] = True
+# from high to low space group number
+crystal_sys_order = (
+    "cubic",
+    "hexagonal",
+    "trigonal",
+    "tetragonal",
+    "orthorhombic",
+    "monoclinic",
+    "triclinic",
+)
+
+
+class LabelEnum(StrEnum):
+    """StrEnum whose members also have a label and an optional description."""
+
+    label: str
+    desc: str
+
+    def __new__(cls, value: str, label: str, desc: str = "") -> Self:
+        """Create a member that equals value and carries label and desc."""
+        member = str.__new__(cls, value)
+        member._value_ = value
+        member.label = label
+        member.desc = desc
+        return member
 
 
 @unique
-class Key(pmv.enums.LabelEnum):
+class Key(LabelEnum):
     """Dataframe column names."""
 
     bandgap = "bandgap", "Band gap"
@@ -143,47 +163,7 @@ class Key(pmv.enums.LabelEnum):
     wyckoff = "wyckoff", "Wyckoff position"
 
 
-ev_per_atom = pmv.utils.html_tag("(eV/atom)", tag="span", style="small")
-eV = pmv.utils.html_tag("(eV)", tag="span", style="small")  # noqa: N816
-
-px.defaults.labels |= {
-    Key.bandgap_hse: f"E<sub>gap HSE</sub> {eV}",
-    Key.bandgap_mp: f"E<sub>gap MP</sub> {eV}",
-    Key.bandgap_pbe: f"E<sub>gap PBE</sub> {eV}",
-    Key.bandgap_us: f"E<sub>gap us</sub> {eV}",
-    Key.bandgap_wren: f"E<sub>gap Wren</sub> {eV}",
-    Key.crystal_sys: "Crystal system",
-    Key.date: "Date",
-    Key.diel_elec_pbe: "ε<sub>elec</sub>",
-    Key.diel_elec_mp: "ε<sub>elec MP</sub>",
-    Key.diel_elec_wren: "ε<sub>elec Wren</sub>",
-    Key.diel_ionic_pbe: "ε<sub>ionic</sub>",
-    Key.diel_ionic_mp: "ε<sub>ionic MP</sub>",
-    Key.diel_ionic_wren: "ε<sub>ionic Wren</sub>",
-    Key.diel_total: "ε<sub>total</sub>",
-    Key.diel_total_mp: "ε<sub>total MP</sub>",
-    Key.diel_total_pbe: "ε<sub>total PBE</sub>",
-    Key.diel_total_us: "ε<sub>total us</sub>",
-    Key.diel_total_wren: "ε<sub>total Wren</sub>",
-    Key.e_above_hull_mp: f"E<sub>hull dist MP</sub> {ev_per_atom}",
-    Key.e_above_hull_pbe: f"E<sub>hull dist PBE</sub> {ev_per_atom}",
-    Key.e_above_hull_wren: f"E<sub>hull dist Wren</sub> {ev_per_atom}",
-    Key.e_per_atom: f"energy {ev_per_atom}",  # usually PBE energy
-    Key.fom: "Φ",
-    Key.fom_pbe: "Φ<sub>PBE</sub>",  # figure of merit from PBE band gap and eps_total
-    Key.fom_wren: "Φ<sub>Wren</sub>",
-    Key.fom_wren_std_adj: "Φ<sub>Wren - std</sub>",
-    Key.formula: "Formula",
-    Key.freq: "Frequency (Hz)",  # of electric field in exp. impedance/reflectance plots
-    Key.mat_id: "Material ID",
-    Key.spg: "Space group",
-    Key.structure: "Structure",
-    Key.symmetry: "Symmetry",
-    Key.selection_status: "Selection status",
-}
-
-
-class SelectionStatus(pmv.enums.LabelEnum):
+class SelectionStatus(LabelEnum):
     """Enum for synthesis selection status of candidate materials."""
 
     # according to literature mention

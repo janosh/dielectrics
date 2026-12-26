@@ -1,10 +1,10 @@
 # %%
+import matterviz as mv
 import numpy as np
 import pandas as pd
-import pymatviz as pmv
+from IPython.display import display
 
 from dielectrics import Key, data_file
-from dielectrics.plots import plt  # side-effect import sets plotly template and plt.rc
 
 
 # %%
@@ -34,7 +34,7 @@ df_ens_rob["bandgap_std"] = (
 df_insul = df_ens[df_ens[Key.bandgap_wren] - df_ens.bandgap_std > 0.5]
 # without uncertainty criterion
 n_insul = sum(df_ens[Key.bandgap_wren] > 0.5)
-n_false_metals = sum(df_insul[Key.bandgap_wren] < 0.01)
+n_false_metals = sum(df_insul.bandgap_target < 0.01)
 
 print(
     f"Wren ensemble predicts bandgap >0.5 eV for {len(df_insul):,} of {len(df_ens):,} "
@@ -50,7 +50,7 @@ print(
 df_rob_insul = df_ens_rob[df_ens_rob[Key.bandgap_wren] - df_ens_rob.bandgap_std > 0.5]
 # without uncertainty criterion
 n_rob_insul = sum(df_ens_rob[Key.bandgap_wren] > 0.5)
-n_rob_false_metals = sum(df_rob_insul[Key.bandgap_wren] < 0.01)
+n_rob_false_metals = sum(df_rob_insul.bandgap_target < 0.01)
 
 print(
     f"Wren robust ensemble predicts bandgap >0.5 eV for {len(df_rob_insul):,} of "
@@ -71,8 +71,8 @@ df_l2 = pd.read_csv(data_file("wren/bandgap/wren-bandgap-mp+wbm-L2.csv.gz")).set
     [Key.mat_id, Key.formula]
 )
 
-df_ens_nonmet = df_ens[df_ens[Key.bandgap_wren] > 0]
-df_ens_rob_nonmet = df_ens_rob[df_ens_rob[Key.bandgap_wren] > 0]
+df_ens_nonmet = df_ens[df_ens.bandgap_target > 0]
+df_ens_rob_nonmet = df_ens_rob[df_ens_rob.bandgap_target > 0]
 
 
 # %%
@@ -118,82 +118,41 @@ print(f"Remaining: {n_non_metals_w_clf / n_non_metals_wo_clf:.2%}")
 
 
 # %%
-plt.figure(figsize=(12, 8))
-pmv.classify.roc_curve(
+mv.roc_curve(
     targets=df_clf.is_metal_target, probs_positive=df_clf["is_metal_logits_c1"]
-)
+).show()
 
 
-# %%
-fig, axs = plt.subplots(5, 2, figsize=(12, 22), sharex=True, sharey=True)
+# %% Wren band gap models trained on MP+WBM (showing only non-metals)
+df_l2_nonmet = df_l2[df_l2.bandgap_pred_n0 > 0.5]
+is_metal = df_clf.is_metal[df_l2_nonmet.index]
 
-ax1, ax2, ax3, ax4, ax5, ax6, ax7, ax8, ax9, ax10 = axs.flat
-
-fig.suptitle("Wren Bandgap Models trained on MP+WBM (showing only non-metals)\n\n")
-
-x, y = df_ens_rob_nonmet[[Key.bandgap_wren, "bandgap_pred_n0"]].to_numpy().T
-pmv.density_hexbin(x, y, ax=ax1)
-ax1.set_title("Single robust Wren trained on all data")
-
-x, y = df_ens_rob_nonmet[[Key.bandgap_wren, Key.bandgap_wren]].to_numpy().T
-pmv.density_hexbin(x, y, ax=ax2)
-ax2.set_title("Ensemble robust Wren trained on all data")
-
-x, y = df_ens_nonmet[[Key.bandgap_wren, "bandgap_pred_n0"]].to_numpy().T
-pmv.density_hexbin(x, y, ax=ax3)
-ax3.set_title("Single non-robust Wren trained on all data")
-
-x, y = df_ens_nonmet[[Key.bandgap_wren, Key.bandgap_wren]].to_numpy().T
-pmv.density_hexbin(x, y, ax=ax4)
-ax4.set_title("Ensemble non-robust Wren trained on all data")
-
-x, y = df_gt0[[Key.bandgap_wren, "bandgap_pred_n0"]].to_numpy().T
-pmv.density_hexbin(x, y, ax=ax5)
-ax5.set_title("Single non-robust Wren trained on non-metals only")
-
-x, y = df_gt0_rob[[Key.bandgap_wren, "bandgap_pred_n0"]].to_numpy().T
-pmv.density_hexbin(x, y, ax=ax6)
-ax6.set_title("Single robust Wren trained on non-metals only")
-
-x, y = (
-    df_l2[df_l2.bandgap_pred_n0 > 0.5][[Key.bandgap_wren, "bandgap_pred_n0"]]
-    .to_numpy()
-    .T
-)
-pmv.density_hexbin(x, y, ax=ax7)
-ax7.set_title("Single non-robust Wren trained on all data with L2 loss")
-
-x, y = (
-    df_l2[(~df_clf.is_metal) & (df_l2.bandgap_pred_n0 > 0.5)][
-        [Key.bandgap_wren, "bandgap_pred_n0"]
-    ]
-    .to_numpy()
-    .T
-)
-pmv.density_hexbin(x, y, ax=ax8)
-ax8.set_title(
-    "Single non-robust Wren trained on all data with L2 loss\n"
-    "after dropping materials classified as metals"
-)
-
-x, y = df_l2[df_clf.is_metal][[Key.bandgap_wren, "bandgap_pred_n0"]].to_numpy().T
-pmv.density_hexbin(x, y, ax=ax9)
-ax9.set_title(
-    "Single non-robust Wren trained on all data with L2 loss\nwhere wren_clf.is_metal"
-)
-
-x, y = (
-    df_l2[(df_clf.is_metal) & (df_l2.bandgap_pred_n0 > 0.5)][
-        [Key.bandgap_wren, "bandgap_pred_n0"]
-    ]
-    .to_numpy()
-    .T
-)
-pmv.density_hexbin(x, y, ax=ax10)
-ax10.set_title(
-    "Single non-robust Wren trained on all data with L2 loss\n"
-    "where wren_clf.is_metal & wren_L2.bandgap_pred_n0 > 0.5"
-)
+panels = {
+    "Single robust, all data": (df_ens_rob_nonmet, "bandgap_pred_n0"),
+    "Ensemble robust, all data": (df_ens_rob_nonmet, Key.bandgap_wren),
+    "Single non-robust, all data": (df_ens_nonmet, "bandgap_pred_n0"),
+    "Ensemble non-robust, all data": (df_ens_nonmet, Key.bandgap_wren),
+    "Single non-robust, only non-metals": (df_gt0, "bandgap_pred_n0"),
+    "Single robust, only non-metals": (df_gt0_rob, "bandgap_pred_n0"),
+    "L2 loss, all data": (df_l2_nonmet, "bandgap_pred_n0"),
+    "L2 loss, dropping predicted metals": (df_l2_nonmet[~is_metal], "bandgap_pred_n0"),
+    "L2 loss, only predicted metals": (df_l2[df_clf.is_metal], "bandgap_pred_n0"),
+    "L2 loss, only predicted metals with predicted gap > 0.5 eV": (
+        df_l2_nonmet[is_metal],
+        "bandgap_pred_n0",
+    ),
+}
+parity_plots = {
+    title: mv.binned_scatter_plot(
+        [{"x": df_model.bandgap_target, "y": df_model[pred_col]}],
+        x_axis={"label": "PBE band gap (eV)"},
+        y_axis={"label": "Wren band gap (eV)"},
+        density={"auto_point_mode": False},
+        parity={},
+    )
+    for title, (df_model, pred_col) in panels.items()
+}
+display(mv.widget_grid(parity_plots, n_cols=2))
 
 
 # plt.savefig(f"{PAPER_FIGS}/wren-bandgap-non-metal-density-scatter.pdf")

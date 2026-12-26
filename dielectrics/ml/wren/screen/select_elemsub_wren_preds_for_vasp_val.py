@@ -1,12 +1,12 @@
 # %%
-import matplotlib.pyplot as plt
+import matterviz as mv
 import pandas as pd
-import pymatviz as pmv
-from matplotlib.transforms import blended_transform_factory
+from IPython.display import display
 from pymatgen.core import Composition
 
 from dielectrics import DATA_DIR, Key, data_file
 from dielectrics.element_substitution import df_struct_apply_elem_substitution
+from dielectrics.plots import axis_labels, hist_grid, points
 
 
 # %%
@@ -36,7 +36,7 @@ df_bandgap = pd.read_csv(
 for df in [df_ene, df_elec, df_ionic, df_bandgap]:
     # Replace NaN values in formula/composition columns stemming from incorrectly
     # parsed chemical formula for sodium nitride with string 'NaN'.
-    df[Key.formula].fillna("NaN", inplace=True)  # noqa: PD002
+    df[Key.formula] = df[Key.formula].fillna("NaN")
 
 
 # %%
@@ -81,7 +81,7 @@ df_wren["n_elems"] = df_wren[Key.formula].map(Composition).map(len)
 df_wren.n_elems.value_counts()
 
 
-df_wren.diel_total_wren_std = (
+df_wren["diel_total_wren_std"] = (
     df_wren.diel_elec_wren_std**2 + df_wren.diel_ionic_wren_std**2
 ) ** 0.5
 
@@ -95,19 +95,17 @@ df_wren["fom_wren_std"] = (
 fom_std_spearmen = df_wren[["fom_wren_std", Key.fom_wren]].corr(method="spearman")
 print(f"FoM Wren with std correlation: {fom_std_spearmen}")
 
-df_wren.query("fom_wren > 100 and diel_total_wren < 2000").sample(5000).plot.scatter(
-    x=Key.diel_total_wren, y=Key.fom_wren, yerr="fom_wren_std"
-)
+df_high_fom = df_wren.query("fom_wren > 100 and diel_total_wren < 2000").sample(5000)
+for x_col in (Key.diel_total_wren, Key.bandgap_wren):
+    mv.scatter_plot(
+        [points(df_high_fom, x_col, Key.fom_wren, y_error="fom_wren_std")],
+        x_axis={"label": axis_labels[x_col]},
+        y_axis={"label": axis_labels[Key.fom_wren]},
+    ).show()
 
-df_wren.query("fom_wren > 100 and diel_total_wren < 2000").sample(5000).plot.scatter(
-    x=Key.bandgap_wren, y=Key.fom_wren, yerr="fom_wren_std"
-)
-
-ax1 = (df_wren[Key.fom_wren] - 0.5 * df_wren.fom_wren_std).hist(bins=100, log=True)
-ax1.set(title="fom_wren - fom_wren_std")
-plt.show()
-ax2 = df_wren[Key.fom_wren].hist(bins=100, log=True)
-ax2.set(title=Key.fom_wren)
+df_fom = df_wren[[Key.fom_wren]].copy()
+df_fom["fom_wren - 0.5 * fom_wren_std"] = df_wren.fom_wren - 0.5 * df_wren.fom_wren_std
+display(hist_grid(df_fom, bins=100, log=True))
 
 # pick as uncertainty adjusted figure of merit FoM_std_adj = FoM - c * FoM_std
 df_wren[Key.fom_wren_std_adj] = df_wren[Key.fom_wren] - 0.5 * df_wren.fom_wren_std
@@ -150,34 +148,42 @@ df_clean = df_clean[~small_bandgap]
 
 
 # %%
-axs1 = df_clean[[Key.e_form_wren, Key.bandgap_wren]].hist(bins=100, figsize=[18, 4])
-axs2 = df_clean[
-    [Key.fom_wren, Key.diel_ionic_wren, Key.diel_total_wren, Key.diel_elec_wren]
-].hist(bins=100, figsize=[18, 8], log=True)
-
-
-# mark top 1k threshold as that's about how many candidates we can run DFT on
-for ax in (*axs1.flat, *axs2.flat):
-    xloc = df_clean[ax.get_title()].nlargest(1000).min()
-    ax.axvline(xloc, color="darkorange", linestyle="dashed", linewidth=2)
-
-    trans = blended_transform_factory(
-        x_transform=ax.transData, y_transform=ax.transAxes
+hists = {}
+for col in (
+    Key.e_form_wren,
+    Key.bandgap_wren,
+    Key.fom_wren,
+    Key.diel_ionic_wren,
+    Key.diel_total_wren,
+    Key.diel_elec_wren,
+):
+    # mark top 1k threshold as that's about how many candidates we can run DFT on
+    top_1k_line = {
+        "type": "vertical",
+        "x": df_clean[col].nlargest(1000).min(),
+        "style": {"color": "darkorange", "width": 2, "dash": "6 4"},
+        "annotation": {"text": "top 1k", "color": "darkorange", "side": "right"},
+    }
+    log_counts = col not in {Key.e_form_wren, Key.bandgap_wren}
+    hists[col] = mv.histogram(
+        df_clean[col].dropna(),
+        bins=100,
+        x_axis={"label": axis_labels[col]},
+        y_axis={"scale_type": "log" if log_counts else "linear"},
+        ref_lines=[top_1k_line],
     )
-    ax.annotate("top 1k", xy=(xloc, 1.02), xycoords=trans, color="darkorange")
+display(mv.widget_grid(hists))
 
 
 # %%
 cbar_title = "Elemental distribution of new workflows"
-fig = pmv.ptable_heatmap(df_clean[Key.formula], colorbar=dict(title=cbar_title))
-fig.show()
+elem_counts = mv.count_elements(df_clean[Key.formula])
+mv.periodic_table(elem_counts, color_bar={"title": cbar_title}).show()
 
 cbar_title = "Elemental distribution of top 1k Wren-predicted FoMs"
-fig = pmv.ptable_heatmap(
-    df_clean.nlargest(1000, Key.fom_wren_std_adj)[Key.formula],
-    colorbar=dict(title=cbar_title),
-)
-fig.show()
+df_top = df_clean.nlargest(1000, Key.fom_wren_std_adj)
+elem_counts = mv.count_elements(df_top[Key.formula])
+mv.periodic_table(elem_counts, color_bar={"title": cbar_title}).show()
 # no change in elemental prevalence from selecting the top 1k Wren-predicted FoMs
 
 
@@ -207,14 +213,17 @@ top_fom.to_json(
 
 # %% Wren predicts higher dielectric constants that it was trained on so this should not
 # stop us from pushing the dielectric Pareto front
-hist_args = dict(bins=100, log=True, density=True, alpha=0.8, layout=(1, 3))
-
-axs = df_wren.query("0 < diel_total_wren < 800")[
-    [Key.diel_elec_wren, Key.diel_ionic_wren, Key.diel_total_wren]
-].hist(figsize=[15, 3], **hist_args)
-
-df_mp_diel.query("0 < diel_total_mp < 800")[
-    [Key.diel_elec_mp, Key.diel_ionic_mp, Key.diel_total_mp]
-].hist(ax=axs, **hist_args)
-
-plt.legend(["Wren", "MP"])
+hists = {}
+for part in ("elec", "ionic", "total"):
+    diel_vals = {
+        "Wren": df_wren.query("0 < diel_total_wren < 800")[f"diel_{part}_wren"],
+        "MP": df_mp_diel.query("0 < diel_total_mp < 800")[f"diel_{part}_mp"],
+    }
+    hists[part] = mv.histogram(
+        diel_vals,
+        bins=100,
+        normalize="density",
+        x_axis={"label": f"ε<sub>{part}</sub>"},
+        y_axis={"scale_type": "log"},
+    )
+display(mv.widget_grid(hists))

@@ -5,7 +5,9 @@ import gzip
 import pickle
 from typing import TYPE_CHECKING
 
+import matterviz as mv
 import pandas as pd
+from IPython.display import display
 from mp_api.client import MPRester
 from pymatgen.core import Composition
 from pymatgen.entries.compatibility import MaterialsProject2020Compatibility
@@ -14,7 +16,7 @@ from tqdm import tqdm
 
 from dielectrics import PKG_DIR, Key, data_file
 from dielectrics.db import db
-from dielectrics.plots import plt  # side-effect import sets plotly template and plt.rc
+from dielectrics.plots import axis_labels, hist_grid
 
 
 if TYPE_CHECKING:
@@ -25,7 +27,7 @@ if TYPE_CHECKING:
 ppd_path = f"{PKG_DIR}/patched_phase_diagram/2022-01-25-ppd-mp+wbm.pkl.gz"
 
 with gzip.open(ppd_path, mode="rb") as file:
-    ppd_mp_wbm: PatchedPhaseDiagram = pickle.load(file)  # noqa: S301
+    ppd_mp_wbm: PatchedPhaseDiagram = pickle.load(file)  # ruff: ignore[suspicious-pickle-usage]
 
 
 # %%
@@ -33,9 +35,9 @@ wren_fom_csv_path = (
     data_file("wren/screen/wren-e_form-ens-rhys-screen-mp-top1k-fom-elemsub.csv.gz")
     # data_file("wren/screen/wren-elemsub-mp+wbm.csv.gz")
 )
-df_wren = pd.read_csv(wren_fom_csv_path, na_filter=False).set_index(
-    Key.mat_id, drop=False
-)
+df_wren = pd.read_csv(wren_fom_csv_path).set_index(Key.mat_id, drop=False)
+# sodium nitride's formula NaN is read as missing value
+df_wren[Key.formula] = df_wren[Key.formula].fillna("NaN")
 
 compositions = df_wren[Key.formula].map(Composition)
 df_wren["e_hull"] = [ppd_mp_wbm.get_hull_energy_per_atom(c) for c in tqdm(compositions)]
@@ -95,15 +97,20 @@ print(f"{sum(df_wren[Key.e_form_wren] > 0):,} have positive Wren formation energ
 
 
 # %%
-df_wren.e_above_hull_wren.hist(bins=200, figsize=[10, 6])
-
-plt.title(
-    f"{sum(df_wren.e_above_hull_wren < 0.1):,} out of {len(df_wren):,} materials are "
-    "< 0.1 eV/atom above the convex hull"
-)
-
-plt.axvline(0.1, linestyle="dashed", color="orange")
-plt.xlim(-1, 2)
+cutoff_line = {
+    "type": "vertical",
+    "x": stability_cutoff,
+    "style": {"color": "orange", "width": 2, "dash": "6 4"},
+}
+mv.histogram(
+    df_wren.e_above_hull_wren.dropna(),
+    bins=200,
+    x_range=(-1, 2),
+    x_axis={"label": axis_labels[Key.e_above_hull_wren]},
+    ref_lines=[cutoff_line],
+    title=f"{n_meta_stable:,} out of {len(df_wren):,} materials are < "
+    f"{stability_cutoff} eV/atom above the convex hull",
+).show()
 
 
 # %%
@@ -227,7 +234,7 @@ df_tasks = df_tasks.round(4)
 
 
 # %%
-df_tasks.filter(like="e_above_hull_").hist(bins=200)
+display(hist_grid(df_tasks.filter(like="e_above_hull_"), bins=200))
 
 
 # %%

@@ -2,11 +2,13 @@
 import os
 
 import pandas as pd
+from IPython.display import display
 from matbench_discovery.data import DataFiles
 from matbench_discovery.data import df_wbm as df_summary
 from mp_api.client import MPRester
 
 from dielectrics import DATA_DIR, Key
+from dielectrics.plots import hist_grid
 
 
 module_dir = os.path.dirname(__file__)
@@ -47,12 +49,12 @@ df_mp_wbm = df_mp_wbm.query("bandgap.notnull()")
 
 
 # %%
-[[ax1, ax2, ax3]] = df_mp_wbm.hist(figsize=(20, 4), bins=80, log=True, layout=(1, 3))
-
-ax1.set_xlabel("VASP energy [eV]")
-ax2.set_xlabel("formation energy [eV/atom]")
-ax3.set_xlabel("band gap [eV]")
-# plt.savefig(f"{PAPER_FIGS}/wbm+mp-hists.pdf")
+hist_cols = {
+    "e_vasp": "VASP energy (eV)",
+    "e_form": "Formation energy (eV/atom)",
+    Key.bandgap: "Band gap (eV)",
+}
+display(hist_grid(df_mp_wbm[[*hist_cols]].rename(columns=hist_cols), bins=80, log=True))
 
 
 # %%

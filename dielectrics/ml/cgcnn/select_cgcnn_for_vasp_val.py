@@ -1,8 +1,10 @@
 # %%
+import matterviz as mv
 import pandas as pd
+from IPython.display import display
 
 from dielectrics import DATA_DIR, Key, data_file
-from dielectrics.plots import plt  # side-effect import sets plotly template and plt.rc
+from dielectrics.plots import axis_labels, hist_grid, points
 
 
 # %%
@@ -33,19 +35,31 @@ df_cgcnn = df_cgcnn[
 
 
 # %% --- Select CGCNN Screening Candidates ---
-df_cgcnn = pd.concat([df_diel_screen, df_diel_train])
+col_map = {"band_gap": Key.bandgap, "nsites": Key.n_sites}
+df_materials = pd.concat([df_diel_screen, df_diel_train.rename(columns=col_map)])
+df_cgcnn[[*col_map.values()]] = df_materials[[*col_map.values()]]
 df_cgcnn["fom_cgcnn"] = df_cgcnn[Key.bandgap] * df_cgcnn.n_pred_n0**2
 df_cgcnn.describe()
 
 
 # %%
-df_cgcnn.hist(figsize=(12, 8), bins=40, log=True)
+display(hist_grid(df_cgcnn, bins=40, log=True))
 
 
 # %%
-df_cgcnn[Key.fom].hist(figsize=[12, 8], bins=50, log=True)
-cgcnn_fom_cutoff = df_cgcnn[Key.fom].nlargest(100).min()
-plt.axvline(cgcnn_fom_cutoff, color="red", label="top FoM cutoff")
+top_fom_cutoff = {
+    "type": "vertical",
+    "x": df_cgcnn.fom_cgcnn.nlargest(100).min(),
+    "style": {"color": "red"},
+    "annotation": {"text": "top FoM cutoff", "color": "red", "side": "right"},
+}
+mv.histogram(
+    df_cgcnn.fom_cgcnn.dropna(),
+    bins=50,
+    x_axis={"label": "Φ<sub>CGCNN</sub>"},
+    y_axis={"scale_type": "log"},
+    ref_lines=[top_fom_cutoff],
+).show()
 
 
 # %%
@@ -59,7 +73,17 @@ cgcnn_for_vasp_val.to_json(
 
 
 # %%
-cgcnn_for_vasp_val.plot.scatter(
-    x=Key.bandgap, y="n_pred_n0", c="fom_cgcnn", cmap="viridis", s="nsites"
+series = points(
+    cgcnn_for_vasp_val,
+    Key.bandgap,
+    "n_pred_n0",
+    color="fom_cgcnn",
+    size=Key.n_sites,
+    hover=[Key.formula, Key.n_sites],
 )
-# plt.savefig(f"{PAPER_FIGS}/cgcnn-for-vasp-val-bandgap-vs-n_pred.pdf")
+mv.scatter_plot(
+    [series],
+    x_axis={"label": axis_labels[Key.bandgap]},
+    y_axis={"label": "n<sub>CGCNN</sub>"},
+    color_bar={"title": "Φ<sub>CGCNN</sub>"},
+).show()

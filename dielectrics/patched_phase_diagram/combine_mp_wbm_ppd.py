@@ -16,8 +16,8 @@ import os
 import pickle
 import warnings
 
+import matterviz as mv
 import pandas as pd
-import plotly.express as px
 from matbench_discovery.data import DataFiles
 from pymatgen.analysis.phase_diagram import PatchedPhaseDiagram, PDEntry
 from pymatgen.core import Composition
@@ -28,6 +28,7 @@ from tqdm import tqdm
 
 from dielectrics import Key, today
 from dielectrics.patched_phase_diagram import MODULE_DIR
+from dielectrics.plots import points
 
 
 __author__ = "Janosh Riebesell"
@@ -167,18 +168,14 @@ df_corrections["e_form_mp2020"] = [
 
 df_corrections.filter(like="e_form_").describe()
 
-fig = px.scatter(
-    df_corrections,
-    x="e_form_mp2020",
-    y="e_form_wbm",
-    labels={
-        "energy_per_atom_wbm": "WBM Energy/atom (eV)",
-        Key.e_per_atom: "MP 2020 Compat Energy/atom (eV)",
-    },
-    marginal_x="violin",
-    marginal_y="violin",
+fig = mv.scatter_plot(
+    [points(df_corrections, "e_form_mp2020", "e_form_wbm")],
+    x_axis={"label": "MP 2020 Compat formation energy (eV/atom)"},
+    y_axis={"label": "WBM formation energy (eV/atom)"},
+    marginals="kde",
 )
-fig.write_image(f"{today}-wbm-vs-mp-2020-compat-e-form.png", scale=2)
+fig.show()
+fig.to_img(f"{today}-wbm-vs-mp-2020-compat-e-form.png")
 
 
 abs_err_wbm_vs_mp2020_corrections = (
@@ -189,30 +186,33 @@ print(abs_err_wbm_vs_mp2020_corrections.describe().round(4))
 
 
 # %%
-px.histogram(
-    df_corrections,
-    x=["energy", "uncorrected_energy"],
-    nbins=1000,
-    barmode="overlay",
-    log_y=True,
-)
-
-
-# %%
-px.histogram(
-    df_corrections,
-    x=["energy_wbm", "energy"],
-    nbins=1000,
-    barmode="overlay",
-    range_x=[-200, 10],
-    labels={
-        "energy_wbm": "WBM Energy/atom (eV)",
-        "y": "MP 2020 Compat Energy/atom (eV)",
+mv.histogram(
+    {
+        "MP 2020 Compat": df_corrections.energy,
+        "uncorrected": df_corrections.uncorrected_energy,
     },
-)
+    bins=150,
+    x_axis={"label": "Energy (eV)"},
+    y_axis={"scale_type": "log"},
+).show()
 
 
 # %%
-px.histogram(
-    df_corrections, x=["correction"], nbins=1000, barmode="overlay", log_y=True
-)
+mv.histogram(
+    {
+        "WBM": df_corrections.energy_wbm.dropna(),
+        "MP 2020 Compat": df_corrections.energy,
+    },
+    bins=150,
+    x_range=(-200, 10),
+    x_axis={"label": "Energy (eV)"},
+).show()
+
+
+# %%
+mv.histogram(
+    df_corrections.correction,
+    bins=150,
+    x_axis={"label": "MP 2020 Compat correction (eV)"},
+    y_axis={"scale_type": "log"},
+).show()

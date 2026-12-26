@@ -2,29 +2,21 @@
 
 # %% from https://colab.research.google.com/drive/131MZKKeOhoseoVTJmPuOXVJvDoNes1ge
 import os
-from typing import Any
 
+import matterviz as mv
 import pandas as pd
-import plotly.express as px
-import plotly.graph_objects as go
-import pymatviz as pmv
 from pymatgen.core import Composition
-from pymatviz import crystal_sys_order
 
 from dielectrics import DATA_DIR, PAPER_FIGS, Key
 from dielectrics.db.fetch_data import df_diel_from_task_coll
+from dielectrics.plots import crystal_sys_violins, viridis_cells
 
 
 os.makedirs(f"{PAPER_FIGS}/ptable/", exist_ok=True)
 
 
-def rgb_color(val: float, max: float) -> str:  # noqa: A002
-    """Convert a value between 0 and max to a color between red and blue."""
-    return f"rgb({255 * val / max:.1f}, 0, {255 * (max - val) / max:.1f})"
-
-
 # %%
-df_us = df_diel_from_task_coll({}, cache=False)
+df_us = df_diel_from_task_coll({})
 assert len(df_us) == 2552, f"Expected 2532 materials, got {len(df_us)}"
 df_us = df_us.rename(columns={"spacegroup.crystal_system": Key.crystal_sys})
 
@@ -64,127 +56,16 @@ assert n_dfpt_total == n_dfpt_elem_sub + n_dfpt_mp + n_dfpt_wbm, (
 
 # %% recreate figure 3 from Atomate Dielectric paper https://rdcu.be/clY2X with MP
 # dielectric data
-df_melted = df_us.query("0 < diel_total_pbe < 1000").melt(
-    id_vars=[Key.crystal_sys, Key.mat_id, Key.formula],
-    value_vars=[Key.diel_elec_pbe, Key.diel_ionic_pbe],
-    var_name="component",
-    value_name="dielectric constant",
-    ignore_index=False,
-)
-
-df_melted["component"] = df_melted.component.map(
-    {Key.diel_elec_pbe: "electronic", Key.diel_ionic_pbe: "ionic"}
-)
+violin_cols = (Key.diel_elec_pbe, Key.diel_ionic_pbe)
+crystal_sys_violins(
+    df_us.query("0 < diel_total_pbe < 1000"), *violin_cols, points="strip"
+).show()
 
 
-# %%
-fig = px.violin(
-    df_melted,
-    x=Key.crystal_sys,
-    y="dielectric constant",
-    color="component",
-    color_discrete_map={"electronic": "blue", "ionic": "green"},
-    labels={Key.crystal_sys: "crystal system"},
-    hover_data=dict(material_id=True, formula=True),
-    template=pmv.pmv_white_template,
-    # sort strips from high to low spacegroup number
-    category_orders={Key.crystal_sys: crystal_sys_order},
-    height=500,
-    width=1200,
-).update_traces(jitter=1)
-
-fig.layout.margin.update(l=30, r=30, t=30, b=30)
-fig.layout.legend.update(x=1, y=1, xanchor="right")
-
-df_us = df_us.sort_values(
-    Key.crystal_sys, key=lambda col: col.map(crystal_sys_order.index)
-)
-
-n_top: int = 30
-x_ticks: dict[str, str] = {}
-for cry_sys, df_group in df_us.groupby(Key.crystal_sys):
-    ionic_top = df_group[Key.diel_ionic_pbe].nlargest(n_top).mean()
-    elec_top = df_group[Key.diel_elec_pbe].nlargest(n_top).mean()
-    ionic_clr = rgb_color(ionic_top, 261)
-    elec_clr = rgb_color(elec_top, 102)
-    x_ticks[str(cry_sys)] = (
-        f"<b>{cry_sys}</b><br>{len(df_group):,} = {len(df_group) / len(df_us):.0%}"
-        f"<br><span style='color:{elec_clr}'><b>{elec_top:.0f}</b></span>      "
-        f"<span style='color:{ionic_clr}'><b>{ionic_top:.0f}</b></span>"
-    )
-
-fig.layout.xaxis.update(tickvals=list(range(7)), ticktext=list(x_ticks.values()))
-
+# %% same plot without outliers
+fig = crystal_sys_violins(df_us, *violin_cols, y_range=[0, 80], points="none")
 fig.show()
-# img_path = f"{PAPER_FIGS}/our-diel-elec-vs-ionic-violin-alternate.pdf"
-# pmv.save_fig(fig, img_path, width=900, height=400)
-
-
-# %%
-fig = go.Figure()
-
-common_kwargs: dict[str, Any] = dict(
-    points=False, spanmode="hard", meanline_visible=True, width=0.9
-)
-for crystal_sys, df_group in df_us.groupby(Key.crystal_sys):
-    common_kwargs["x"] = df_group[Key.crystal_sys]
-    common_kwargs["legendgroup"] = str(crystal_sys)
-    common_kwargs["showlegend"] = crystal_sys == "cubic"
-
-    fig.add_violin(  # ionic dielectric distribution
-        y=df_group[Key.diel_ionic_pbe],
-        scalegroup="ionic",
-        name="ionic",
-        side="positive",
-        line_color="orange",
-        **common_kwargs,
-    )
-    fig.add_violin(  # electronic dielectric distribution
-        y=df_group[Key.diel_elec_pbe],
-        scalegroup="electronic",
-        name="electronic",
-        side="negative",
-        line_color="blue",
-        **common_kwargs,
-    )
-
-
-n_top: int = 30
-x_ticks: dict[str, str] = {}
-for cry_sys, df_group in df_us.groupby(Key.crystal_sys):
-    ionic_top = df_group[Key.diel_ionic_pbe].nlargest(n_top).mean()
-    elec_top = df_group[Key.diel_elec_pbe].nlargest(n_top).mean()
-    ionic_clr = rgb_color(ionic_top, 261)
-    elec_clr = rgb_color(elec_top, 102)
-    x_ticks[str(cry_sys)] = (
-        f"<b>{cry_sys}</b><br>{len(df_group):,} = {len(df_group) / len(df_us):.0%}"
-        f"<br><span style='color:{elec_clr}'><b>{elec_top:.0f}</b></span>      "
-        f"<span style='color:{ionic_clr}'><b>{ionic_top:.0f}</b></span>"
-    )
-fig.layout.xaxis.update(
-    tickvals=list(range(7)),
-    ticktext=list(x_ticks.values()),
-    # increase tick font size
-    tickfont=dict(size=14),
-)
-fig.layout.legend.update(
-    x=0.5,
-    y=1.12,
-    xanchor="center",
-    bgcolor="rgba(0,0,0,0)",
-    font_size=16,
-    orientation="h",
-    traceorder="reversed",
-)
-
-fig.layout.update(violingap=0, violinmode="overlay", width=900, height=400)
-fig.layout.margin.update(l=0, r=0, t=0, b=0)
-fig.layout.xaxis.title.update(text="crystal system", font_size=18)
-fig.layout.yaxis.update(range=[0, 80])
-fig.layout.yaxis.title.update(text="ε<sub>elec / ionic</sub>", font_size=18)
-
-fig.show()
-# pmv.save_fig(fig, f"{PAPER_FIGS}/our-diel-elec-vs-ionic-violin.pdf")
+# fig.to_img(f"{PAPER_FIGS}/our-diel-elec-vs-ionic-violin.pdf", width=900, height=400)
 
 
 # %%
@@ -192,31 +73,28 @@ df_us.attrs.update({"name": "us", "label": "This Work"})
 df_mp.attrs.update({"name": "mp", "label": "MP Data"})
 
 for df in (df_us, df_mp):
-    fig = pmv.ptable_heatmap(
-        df[Key.formula],
-        exclude_elements=("O", "F"),
-        colorscale="viridis",
-        count_mode=pmv.enums.ElemCountMode.occurrence,
-        colorbar=dict(title=f"Element Occurrence (total={len(df):,})"),
-        fmt=".0f",
+    elem_counts = mv.count_elements(df[Key.formula], count_mode="occurrence")
+    widget = mv.periodic_table(
+        elem_counts.drop(["O", "F"]),
+        color_bar={"title": f"Element Occurrence (total={len(df):,})"},
     )
-    fig.show()
+    widget.show()
     pdf_path = f"{PAPER_FIGS}/ptable/ptable-elem-counts-{df.attrs['name']}.pdf"
-    # pmv.save_fig(fig, pdf_path)
+    # widget.to_img(pdf_path)
 
 
 # %%
-us_elem_counts = pmv.count_elements(df_us[Key.formula])
-mp_elem_counts = pmv.count_elements(df_mp[Key.formula])
+us_elem_counts = mv.count_elements(df_us[Key.formula])
+mp_elem_counts = mv.count_elements(df_mp[Key.formula])
 # normalize by number of materials
 us_elem_counts /= len(df_us)
 mp_elem_counts /= len(df_mp)
 cbar_title = "Element Occurrence Ratio (us / MP)"
-fig = pmv.ptable_heatmap(
-    us_elem_counts / mp_elem_counts, colorbar=dict(title=cbar_title)
+widget = mv.periodic_table(
+    us_elem_counts / mp_elem_counts, color_bar={"title": cbar_title}
 )
-fig.show()
-# pmv.save_fig(fig, f"{PAPER_FIGS}/ptable/ptable-elem-ratio-us-vs-mp.pdf")
+widget.show()
+# widget.to_img(f"{PAPER_FIGS}/ptable/ptable-elem-ratio-us-vs-mp.pdf")
 
 
 # %% project FoM onto periodic table
@@ -235,17 +113,13 @@ for col, title in (
 ):
     df_per_elem = df_frac_comp * df_us[col].to_numpy()[:, None]
     srs_per_elem = df_per_elem.mean(axis=0)
-    srs_per_elem.index.name = f"Element-projected {title}"
 
-    fig = pmv.ptable_heatmap(
-        srs_per_elem.dropna(),
-        colorscale="viridis",
-        colorbar=dict(title=srs_per_elem.index.name),
-        fmt=".0f",
+    widget = mv.periodic_table(
+        srs_per_elem.dropna(), color_bar={"title": f"Element-projected {title}"}
     )
-    fig.show()
+    widget.show()
     pdf_path = f"{PAPER_FIGS}/ptable/ptable-per-elem-{str(col).replace('_', '-')}.pdf"
-    # pmv.save_fig(fig, pdf_path)
+    # widget.to_img(pdf_path)
 
 
 # %% export LaTeX table of all data points with FoM > fom_tresh for SI
@@ -298,9 +172,7 @@ int_cols = {
 }
 styler = (
     df_high_fom.rename(columns=float_cols | int_cols | col_name_map)
-    .style.background_gradient(
-        subset=list((float_cols | int_cols).values()), cmap="viridis"
-    )
+    .style.apply(viridis_cells, subset=[*(float_cols | int_cols).values()])
     .format(
         # render some cols without decimal places
         dict.fromkeys(int_cols.values(), "{:,.0f}"),
@@ -322,6 +194,5 @@ styler.data.query("~Formula.str.contains('O')")
 cbar_title = (
     "High-Φ<sub>M</sub> element occurrence (excl. oxygen for better colorscale)"
 )
-pmv.ptable_heatmap(
-    df_high_fom[Key.formula], exclude_elements="O", colorbar=dict(title=cbar_title)
-)
+elem_counts = mv.count_elements(df_high_fom[Key.formula]).drop("O")
+mv.periodic_table(elem_counts, color_bar={"title": cbar_title}).show()

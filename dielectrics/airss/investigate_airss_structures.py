@@ -4,9 +4,10 @@ from collections.abc import Sequence
 from glob import glob
 from typing import Literal
 
+import matterviz as mv
 import numpy as np
 import pandas as pd
-import pymatviz as pmv
+from IPython.display import display
 from matminer.featurizers.site import CrystalNNFingerprint
 from matminer.featurizers.structure import SiteStatsFingerprint
 from pymatgen.core import Structure
@@ -68,9 +69,9 @@ def get_pairwise_struct_distances(
     for (idx1, fp1), (idx2, fp2) in itertools.combinations_with_replacement(
         df[fingerprint_col].items(), 2
     ):
-        if triangular in ("lower", False):
+        if triangular in {"lower", False}:
             df_out.loc[idx2, idx1] = np.linalg.norm(fp1 - fp2)
-        if triangular in ("upper", False):
+        if triangular in {"upper", False}:
             df_out.loc[idx1, idx2] = np.linalg.norm(fp1 - fp2)
 
     return df_out
@@ -112,7 +113,6 @@ airss_mongo_ids = ("airss-1", "airss-2", "mp-755367:Cu->Na")
 df_mongo = df_diel_from_task_coll(
     {str(Key.mat_id): {"$in": airss_mongo_ids}},
     fields=["output.structure", "airss_id"],
-    cache=False,
 )
 
 df_mongo.index = ("vasp_" + df_mongo.airss_id).fillna(df_mongo[Key.mat_id])
@@ -130,10 +130,8 @@ df_mongo["robocrys_description"] = (
 
 
 # %%
-struct = df_mongo[Key.structure].iloc[0]
-fig = pmv.structure_2d(df_mongo[Key.structure].to_dict())
-fig.layout.title = struct.formula
-fig.show()
+struct_widgets = df_mongo[Key.structure].map(mv.structure).to_dict()
+display(mv.widget_grid(struct_widgets))
 
 # compute pairwise dissimilarity matrix for VASP-relaxed AIRSS + WBM seed structures
 get_pairwise_struct_distances(df_mongo)
@@ -142,7 +140,7 @@ get_pairwise_struct_distances(df_mongo)
 # %% pairwise dissimilarity matrix for AIRSS result structures
 df_res_struct_dists = get_pairwise_struct_distances(df_res)
 # set title
-df_res_struct_dists  # noqa: B018
+df_res_struct_dists  # ruff: ignore[useless-expression]
 # dataframe_image.export(df_res_struct_dists, "airss-structure-dissimilarity.png")
 
 
@@ -179,7 +177,6 @@ df_res_and_mongo = df_res_and_mongo.filter(regex="(4142|6811)", axis=0).sort_ind
 get_pairwise_struct_distances(df_res_and_mongo)
 
 
-# %%
-fig = pmv.structure_2d(df_res_and_mongo[Key.structure].to_dict(), n_cols=2)
-fig.layout.title = "AIRSS vs VASP relaxed structures"
-fig.show()
+# %% AIRSS vs VASP relaxed structures
+struct_widgets = df_res_and_mongo[Key.structure].map(mv.structure).to_dict()
+display(mv.widget_grid(struct_widgets, n_cols=2))

@@ -6,13 +6,15 @@ import os
 import pickle
 from typing import TYPE_CHECKING, Any
 
+import matterviz as mv
 import pandas as pd
 import requests
+from IPython.display import display
 from pymatgen.core import Composition
-from pymatviz.enums import Key as PmvKey
 from tqdm import tqdm
 
 from dielectrics import PKG_DIR, Key, today
+from dielectrics.plots import hist_grid
 
 
 if TYPE_CHECKING:
@@ -28,7 +30,7 @@ filename = "dielectrics.json"
 url = "https://doi.org/10.6084/m9.figshare.10482707.v2"
 
 if not os.path.exists(filename):
-    response = requests.get("https://figshare.com/ndownloader/files/18979829")  # noqa: S113
+    response = requests.get("https://figshare.com/ndownloader/files/18979829")  # ruff: ignore[request-without-timeout]
 
     # Check if the request was successful
     if response.status_code == 200:
@@ -73,18 +75,18 @@ col_map = {
 }
 df_qz3 = df_qz3.rename(columns=col_map)
 
-df_qz3[Key.fom_pbe] = df_qz3[PmvKey.bandgap_pbe] * df_qz3[Key.diel_total_pbe]
+df_qz3[Key.fom_pbe] = df_qz3[Key.bandgap_pbe] * df_qz3[Key.diel_total_pbe]
 
 
 # %%
-df_qz3.hist(bins=100, figsize=(14, 10))
+display(hist_grid(df_qz3, bins=100))
 
 
 # %%
 ppd_path = f"{PKG_DIR}/patched_phase_diagram/2022-01-25-ppd-mp+wbm.pkl.gz"
 
 with gzip.open(ppd_path, mode="rb") as pkl_file:
-    ppd_mp_wbm: PatchedPhaseDiagram = pickle.load(pkl_file)  # noqa: S301
+    ppd_mp_wbm: PatchedPhaseDiagram = pickle.load(pkl_file)  # ruff: ignore[suspicious-pickle-usage]
 
 
 compositions = df_qz3[Key.formula].map(Composition)
@@ -102,15 +104,18 @@ df_qz3.isna().sum()
 
 
 # %%
-ax = df_qz3.e_above_hull_pbe.hist(
-    figsize=(10, 6), bins=50, label="Qu et al. hull distances"
+hull_dists = {
+    "Qu et al. hull distances": df_qz3.e_above_hull_pbe.dropna(),
+    "Our MP+WBM hull distances": df_qz3.e_above_hull_pbe_us.dropna(),
+}
+fig = mv.histogram(
+    hull_dists,
+    bins=100,
+    title=f"Qu et al. vs our MP+WBM convex hull ({today})",
+    x_axis={"label": "Energy above hull (eV/atom)"},
 )
-df_qz3.e_above_hull_pbe_us.hist(
-    alpha=0.8, bins=100, ax=ax, label="Our MP+WBM hull distances"
-)
-ax.set(title=f"Qu et al. vs our MP+WBM convex hull ({today})")
-ax.legend()
-ax.figure.savefig(f"{today}-our-vs-quz3-hull.pdf")
+fig.show()
+fig.to_img(f"{today}-our-vs-quz3-hull.pdf")
 
 df_qz3.filter(like="hull_pbe").describe(percentiles=[]).round(3)
 

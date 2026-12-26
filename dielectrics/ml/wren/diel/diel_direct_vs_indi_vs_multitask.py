@@ -1,9 +1,9 @@
 # %%
-import matplotlib.pyplot as plt
+import matterviz as mv
 import pandas as pd
-from sklearn.metrics import r2_score
 
-from dielectrics import DATA_DIR, Key
+from dielectrics import DATA_DIR, Key, data_file
+from dielectrics.plots import points
 
 
 # %%
@@ -15,12 +15,15 @@ df_diel_test = pd.read_json(f"{DATA_DIR}/mp-exploration/mp-diel-{expt}-test.json
 
 
 # %%
-df_wren = pd.read_csv(f"enrich/wren-diel-{expt}-total.csv", index_col=Key.mat_id)
+df_wren = pd.read_csv(
+    data_file(f"wren/enrich/wren-diel-{expt}-total.csv.gz"), index_col=Key.mat_id
+)
 
-for target in ["elec", "ionic"]:
+for target, file_part in {"elec": "electronic", "ionic": "ionic"}.items():
     cols = [f"diel_{target}_target", f"diel_{target}_pred_n0"]
     df_wren[cols] = pd.read_csv(
-        f"enrich/wren-diel-{expt}-{target}.csv", index_col=Key.mat_id
+        data_file(f"wren/enrich/wren-diel-{expt}-{file_part}.csv.gz"),
+        index_col=Key.mat_id,
     )[cols]
 
 n_top = 100
@@ -29,7 +32,7 @@ assert len(top_train) == n_top
 
 
 # %% Number of top 100 predicted n materials that are in actual top 100
-sort_by = "diel_ionic_pred"
+sort_by = "diel_ionic_pred_n0"
 found_df = top_train.merge(df_wren.nlargest(100, sort_by))
 print(
     f"Wren matches between predicted and actual top {n_top} {sort_by} materials out of "
@@ -39,9 +42,12 @@ found_df.head()
 
 
 # %%
-models = ["total", "ionic", "elec"]
+models = ["total", "ionic", "electronic"]
 dfs_models = [
-    pd.read_csv(f"enrich/wren-diel-test-{mod}.csv", index_col=[Key.mat_id, Key.formula])
+    pd.read_csv(
+        f"{DATA_DIR}/wren/enrich/wren-diel-test-{mod}.csv",
+        index_col=[Key.mat_id, Key.formula],
+    )
     for mod in models
 ]
 df_wren = pd.concat(dfs_models, axis=1)
@@ -50,20 +56,13 @@ df_wren = df_wren[df_wren.diel_total_target < 200]
 
 
 # %%
-line_styles = dict(alpha=0.5, zorder=0, linestyle="dashed", color="black")
-
 for mod in ["total", "ionic", "elec"]:
-    ax = df_wren.plot.scatter(
-        x=f"diel_{mod}_target", y=f"diel_{mod}_pred", figsize=(10, 10)
-    )
-
-    ax.axline((0, 0), (1, 1), label="ideal", **line_styles)
-
-    xs, ys = df_wren[f"diel_{mod}_target"], df_wren[f"diel_{mod}_pred"]
-    r2 = r2_score(xs, ys)
-    mae = (xs - ys).abs().mean()
-
-    plt.legend(title=f"MAE = {mae:.3f}, $R^2$ = {r2:.3f}")
+    mv.scatter_plot(
+        [points(df_wren, f"diel_{mod}_target", f"diel_{mod}_pred")],
+        x_axis={"label": f"diel_{mod}_target"},
+        y_axis={"label": f"diel_{mod}_pred"},
+        parity={"fit_line": False, "metrics": ["MAE", "R2"]},
+    ).show()
 
 
 # %%
@@ -87,20 +86,16 @@ print(f"{total_mae_direct=:.3f} vs {total_mae_indi=:.3f} vs {total_mae_mt=:.3f}"
 
 
 # %%
-ax = df_wren.plot.scatter(
-    x="diel_total_target",
-    y="diel_total_pred",
-    figsize=(10, 10),
-    color="orange",
-    label="predict total diel directly",
-)
-df_wren.plot.scatter(
-    x="diel_total_target",
-    y="diel_total_pred_indi",
-    figsize=(10, 10),
-    ax=ax,
-    label="elec. + ionic individually",
-)
-
-ax.axline((0, 0), (1, 1), label="ideal", **line_styles)
-plt.legend()
+labels = {
+    "diel_total_pred": "predict total diel directly",
+    "diel_total_pred_indi": "elec. + ionic individually",
+}
+mv.scatter_plot(
+    [
+        points(df_wren, "diel_total_target", y_col, label=label)
+        for y_col, label in labels.items()
+    ],
+    x_axis={"label": "diel_total_target"},
+    y_axis={"label": "Predicted diel_total"},
+    parity={"fit_line": False, "metrics": []},
+).show()

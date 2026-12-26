@@ -1,6 +1,6 @@
 # %%
+import matterviz as mv
 import pandas as pd
-import pymatviz as pmv
 from alignn.pretrained import get_figshare_model
 from jarvis.core.graphs import Graph
 from matbench_discovery.data import df_wbm as df_summary
@@ -11,7 +11,7 @@ from tqdm import tqdm
 
 from dielectrics import DATA_DIR, PAPER_FIGS, Key, data_file, today
 from dielectrics.db import db
-from dielectrics.plots import px
+from dielectrics.plots import points
 
 
 __author__ = "Janosh Riebesell"
@@ -146,56 +146,42 @@ title = (
 y_cols = df_db.filter(regex="e_above_hull_(wren|vasp|alignn).*").columns
 
 target = Key.e_above_hull_pbe
-col_labels = {}
+series = []
 for y_col in y_cols:
-    xs, ys = df_db[target], df_db[y_col]
-    MAE = abs(xs - ys).mean()
-    y_col_pretty = y_col.replace("_", " ").title()
     xs, ys = df_db[[target, y_col]].dropna().to_numpy().T
-    R2 = r2_score(xs, ys)
-    col_labels[y_col] = f"{y_col_pretty} ({len(xs):,})<br>{MAE=:.2f}, {R2=:.2f}"
+    MAE, R2 = abs(xs - ys).mean(), r2_score(xs, ys)
+    y_col_pretty = y_col.replace("_", " ").title()
+    label = f"{y_col_pretty} ({len(xs):,}): {MAE=:.2f}, {R2=:.2f}"
+    hover_cols = [Key.mat_id, Key.formula]
+    visible = "vasp" not in y_col  # click the legend entry to show
+    series.append(
+        points(df_db, target, y_col, hover=hover_cols, label=label, visible=visible)
+    )
 
-fig = px.scatter(
-    df_db.round(2).rename(columns=col_labels),
-    x=target,
-    y=list(col_labels.values()),
-    hover_data=[Key.mat_id, Key.formula],
-    labels={
-        Key.e_above_hull_pbe: "PBE hull distance (eV)",
-        "value": "ML hull distance (eV)",
-        "variable": "",
-    },
+fig = mv.scatter_plot(
+    series,
+    x_axis={"label": "PBE hull distance (eV)"},
+    y_axis={"label": "ML hull distance (eV)"},
+    parity={"fit_line": False, "metrics": []},
+    title=title,
 )
-fig.update_traces(visible="legendonly", selector=lambda trace: "Vasp" in trace["name"])
-
-pmv.powerups.add_identity_line(fig)
-fig.layout.title.update(text=title, x=0.5, y=0.95)
-fig.layout.margin.update(l=30, r=30, t=30, b=30)
-fig.layout.legend.update(bgcolor="rgba(255, 255, 255, 0.4)")
-img_path = (f"{PAPER_FIGS}/{today}-e-above-hull-scatter-alignn-vs-wren.png",)
-fig.write_image(img_path, scale=2, width=1000, height=500)
 fig.show()
+img_path = f"{PAPER_FIGS}/{today}-e-above-hull-scatter-alignn-vs-wren.png"
+fig.to_img(img_path, width=1000, height=500)
 
 
 # %%
-title = "Histogram of ML band gap errors"
-for y_col in y_cols:
-    df_db[f"{y_col}_err"] = df_db[y_col] - df_db[Key.bandgap_pbe]
+bandgap_errors = {
+    f"{col}_err": (df_db[col] - df_db[Key.bandgap_pbe]).dropna()
+    for col in df_db.filter(regex="bandgap.*_(wren|alignn_unrelaxed)$")
+}
+zero_line = {"type": "vertical", "x": 0, "style": {"width": 2, "dash": "2 4"}}
 
-fig = px.histogram(
-    df_db.round(2),
-    x=df_db.filter(regex="bandgap.*_(wren|alignn_unrelaxed)_err").columns,
-    labels={"value": "Band gap error (eV)"},
-    marginal="rug",
-    barmode="group",
-    nbins=40,
-)
-
-fig.add_vline(0, line=dict(color="black", dash="dot", width=2))
-
-fig.layout.title.update(text=title, x=0.5, y=0.95)
-fig.layout.margin.update(l=30, r=30, t=50, b=30)
-fig.layout.legend.update(x=1, y=0.5, xanchor="right", font_size=16)
-
-# fig.write_image(f"{PAPER_FIGS}/{today}-bandgap-errors-hist-vs-wren.png", scale=2)
-fig.show()
+mv.histogram(
+    bandgap_errors,
+    bins=40,
+    marginals="rug",
+    x_axis={"label": "Band gap error (eV)"},
+    ref_lines=[zero_line],
+    title="Histogram of ML band gap errors",
+).show()

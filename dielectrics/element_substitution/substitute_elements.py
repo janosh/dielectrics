@@ -1,6 +1,6 @@
 # %%
+import matterviz as mv
 import pandas as pd
-import pymatviz as pmv
 from pymatgen.core import Composition
 from tqdm import tqdm
 
@@ -124,17 +124,19 @@ print(f"removing existing MP compositions: {prev_len:,} -> {len(df_clean):,}")
 
 
 # %%
-elem_counts = pmv.count_elements(df_clean[Key.formula])
-orig_elem_counts = pmv.count_elements(df_clean.orig_formula)
+elem_counts = mv.count_elements(df_clean[Key.formula])
+orig_elem_counts = mv.count_elements(df_clean.orig_formula)
 
-cbar_title = "Elemental distribution of new workflows"
-fig = pmv.ptable_heatmap(elem_counts, log=True, colorbar=dict(title=cbar_title))
-fig.show()
+mv.periodic_table(
+    elem_counts,
+    color_scale={"type": "log"},
+    color_bar={"title": "Elemental distribution of new workflows"},
+).show()
 
-fig = pmv.ptable_heatmap(
-    elem_counts / orig_elem_counts, colorbar=dict(title="substituted/original elements")
-)
-fig.show()
+mv.periodic_table(
+    elem_counts / orig_elem_counts,
+    color_bar={"title": "substituted/original elements"},
+).show()
 
 
 # %%

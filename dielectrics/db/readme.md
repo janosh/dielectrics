@@ -10,7 +10,7 @@ pd.DataFrame(
 ```
 
 1. **MP+WBM top 1k Wren-pred FoM EDIFF:1e-7 ENCUT:700**: **10**
-     - small rerun of previous calculations to check if higher convergence criteria lead to meaningfully different results. Performed as a result of unexpectedly large discrepancy between ours and MP's results for the ionic dielectric constant, while the electronic part showed near perfect agreement.
+    - small rerun of previous calculations to check if higher convergence criteria lead to meaningfully different results. Performed as a result of unexpectedly large discrepancy between ours and MP's results for the ionic dielectric constant, while the electronic part showed near perfect agreement.
 2. **CGCNN top 200 - 100 FoM**: **25**
 3. **Wren top 100 FoM**: **73**
 4. **CGCNN top 100 FoM**: **80**
